@@ -39,6 +39,9 @@ copyDir(FW_SRC, fwOut);
 const indexPath = path.join(fwOut, 'index.html');
 let html = fs.readFileSync(indexPath, 'utf8');
 html = html.replace(/(src|href)="\/([^"]+)"/g, '$1="./$2"');
+// 移除框架自带的 slogan（不修改上游仓库，仅处理站点预览副本）
+html = html.replace(/\s*·\s*倦飞之鸟，终有一栖/g, '');
+html = html.replace(/倦飞之鸟，终有一栖\s*·\s*/g, '');
 const inject = '  <script src="../demo-data.js"></script>\n  <script src="./demo-mock.js"></script>\n';
 if (!html.includes('src="./demo-mock.js"')) {
   html = html.replace('<script src="./app.js"></script>', inject + '<script src="./app.js"></script>');

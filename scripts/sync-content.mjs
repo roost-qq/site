@@ -219,10 +219,13 @@ function syncDocs() {
     for (const rel of project.files) {
       const source = path.join(repoDir, rel);
       if (!fs.existsSync(source)) continue;
-      const raw = fs.readFileSync(source, 'utf8');
-      const body = stripFrontmatter(raw);
+      const raw = fs.readFileSync(source, 'utf8').replace(/\r\n?/g, '\n');
+      // 去掉框架 README 自带的 slogan（仅站点副本，不修改上游仓库）
+      const body = stripFrontmatter(raw)
+        .replace(/^[ \t]*>[ \t]*`qq-bot-roost`[ \t]*·[ \t]*倦飞之鸟，终有一栖[ \t]*\n\n?/m, '')
+        .replace(/倦飞之鸟，终有一栖\s*[·—-]\s*/g, '');
       const title = titleFrom(raw, rel);
-      const content = rewriteLinks(body, source, repoDir, project.id, project.repo);
+      const content = rewriteLinks(body, source, repoDir, project.id, project.repo).replace(/\r\n?/g, '\n');
       const dest = path.join(outDir, `${slugFor(rel)}.md`);
       fs.writeFileSync(dest, `---\ntitle: ${yamlScalar(title)}\n---\n\n${content.trim()}\n`, 'utf8');
       count += 1;

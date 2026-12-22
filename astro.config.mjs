@@ -8,7 +8,18 @@ export default defineConfig({
 	integrations: [
 		starlight({
 			title: '栖 Roost',
+			logo: { src: './src/assets/roost.svg', alt: 'Roost 鸟巢标志' },
+			head: [
+				{ tag: 'link', attrs: { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' } },
+				{ tag: 'link', attrs: { rel: 'alternate icon', href: '/favicon.ico', sizes: 'any' } },
+				{ tag: 'link', attrs: { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' } },
+				{ tag: 'link', attrs: { rel: 'icon', href: '/icon-192.png', sizes: '192x192', type: 'image/png' } },
+				{ tag: 'link', attrs: { rel: 'icon', href: '/icon-512.png', sizes: '512x512', type: 'image/png' } },
+			],
 			customCss: ['./src/styles/custom.css'],
+			components: {
+				ThemeSelect: './src/components/ThemeSelect.astro',
+			},
 			social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/roost-qq' }],
 			sidebar: [
 				{ label: '面板预览', link: '/preview/' },

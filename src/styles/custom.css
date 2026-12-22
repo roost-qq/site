@@ -31,13 +31,208 @@
 	font-display: swap;
 }
 
-:root {
+/* ============================================================
+   官网视觉参考 AstrBot（astrbot.app）：浅蓝白渐变 + 蓝色主色 +
+   胶囊按钮 + 柔和卡片；明暗双主题由 Starlight 自带切换器控制。
+   ============================================================ */
+html:root,
+html:root[data-theme='light'] {
+	color-scheme: light;
 	--sl-font: 'MiSans', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
 	--sl-font-mono: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
-	--roost-radius: 14px;
+
+	--sl-color-white: #16243b;
+	--sl-color-gray-1: #16243b;
+	--sl-color-gray-2: #3b4d68;
+	--sl-color-gray-3: #667b99;
+	--sl-color-gray-4: #95a7c0;
+	--sl-color-gray-5: #d6e4f5;
+	--sl-color-gray-6: #eef5fd;
+	--sl-color-gray-7: #f6faff;
+	--sl-color-black: #ffffff;
+
+	--sl-color-accent-low: #e2f0ff;
+	--sl-color-accent: #2b7fd4;
+	--sl-color-accent-high: #1a5fa8;
+	--sl-color-text: var(--sl-color-gray-2);
+	--sl-color-text-accent: var(--sl-color-accent);
+	--sl-color-text-invert: #ffffff;
+	--sl-color-bg: #f6faff;
+	--sl-color-bg-nav: rgba(255, 255, 255, 0.86);
+	--sl-color-bg-sidebar: rgba(255, 255, 255, 0.66);
+	--sl-color-bg-inline-code: #eef5fd;
+	--sl-color-bg-accent: var(--sl-color-accent);
+	--sl-color-hairline-light: #e3eefb;
+	--sl-color-hairline: #d6e4f5;
+	--sl-color-hairline-shade: #bdd3ee;
+	--sl-color-backdrop-overlay: #16243b80;
+	--sl-shadow-sm: 0 1px 2px rgba(28, 78, 138, .05);
+	--sl-shadow-md: 0 6px 20px rgba(28, 78, 138, .08), 0 1px 3px rgba(28, 78, 138, .04);
+	--sl-shadow-lg: 0 16px 40px rgba(28, 78, 138, .12);
+
+	--roost-radius: 16px;
+	--roost-ease: cubic-bezier(.22, 1, .36, 1);
 }
 
-/* ---- 圆角：卡片 / 按钮 / 输入框 ---- */
+html:root[data-theme='dark'] {
+	color-scheme: dark;
+	--sl-font: 'MiSans', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+	--sl-font-mono: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+
+	--sl-color-white: #eaf2fc;
+	--sl-color-gray-1: #eaf2fc;
+	--sl-color-gray-2: #b9cbe0;
+	--sl-color-gray-3: #8aa2bd;
+	--sl-color-gray-4: #657e9b;
+	--sl-color-gray-5: #223247;
+	--sl-color-gray-6: #162336;
+	--sl-color-gray-7: #101b2b;
+	--sl-color-black: #132033;
+
+	--sl-color-accent-low: #183254;
+	--sl-color-accent: #5aa9f5;
+	--sl-color-accent-high: #8cc6ff;
+	--sl-color-text: var(--sl-color-gray-2);
+	--sl-color-text-accent: var(--sl-color-accent);
+	--sl-color-text-invert: #0b1626;
+	--sl-color-bg: #0c1524;
+	--sl-color-bg-nav: rgba(19, 32, 51, 0.88);
+	--sl-color-bg-sidebar: rgba(12, 21, 36, 0.72);
+	--sl-color-bg-inline-code: #162336;
+	--sl-color-bg-accent: var(--sl-color-accent);
+	--sl-color-hairline-light: #223247;
+	--sl-color-hairline: #223247;
+	--sl-color-hairline-shade: #324966;
+	--sl-color-backdrop-overlay: #040911cc;
+	--sl-shadow-sm: 0 1px 2px rgba(0, 0, 0, .28);
+	--sl-shadow-md: 0 6px 20px rgba(0, 0, 0, .36), 0 1px 3px rgba(0, 0, 0, .28);
+	--sl-shadow-lg: 0 16px 40px rgba(0, 0, 0, .5);
+
+	--roost-radius: 16px;
+	--roost-ease: cubic-bezier(.22, 1, .36, 1);
+}
+
+/* 顶部浅蓝白渐变光晕，往下渐隐到纯底色（无网格） */
+body {
+	background-image: radial-gradient(ellipse 90% 520px at 50% 0%, rgba(43, 127, 212, 0.12), transparent 70%);
+	background-repeat: no-repeat;
+	background-attachment: scroll;
+	transition: background-color .2s var(--roost-ease), color .2s var(--roost-ease);
+}
+html[data-theme='dark'] body {
+	background-image: radial-gradient(ellipse 90% 520px at 50% 0%, rgba(90, 169, 245, 0.13), transparent 70%);
+}
+
+/* ---- 顶部导航：毛玻璃 + 细边 ---- */
+header.header {
+	backdrop-filter: blur(14px);
+	border-bottom: 1px solid var(--sl-color-hairline-light);
+}
+.header a[href='/'] {
+	font-weight: 700;
+}
+
+/* ---- 主题切换下拉栏：与胶囊按钮统一的自定义下拉 ---- */
+.roost-theme-picker {
+	position: relative;
+}
+.roost-theme-trigger {
+	display: inline-flex;
+	align-items: center;
+	gap: .35rem;
+	height: 2.35rem;
+	padding: 0 .65rem 0 .7rem;
+	border: 1px solid var(--sl-color-hairline-shade);
+	border-radius: 999px;
+	background: var(--sl-color-black);
+	color: var(--sl-color-white);
+	box-shadow: var(--sl-shadow-sm);
+	font-family: inherit;
+	font-size: var(--sl-text-sm);
+	font-weight: 600;
+	cursor: pointer;
+	transition: border-color .2s var(--roost-ease), color .2s var(--roost-ease), box-shadow .2s var(--roost-ease);
+}
+.roost-theme-trigger:hover,
+.roost-theme-trigger[aria-expanded='true'] {
+	border-color: var(--sl-color-accent);
+	color: var(--sl-color-accent);
+	box-shadow: var(--sl-shadow-md);
+}
+.roost-theme-icon,
+.roost-theme-caret {
+	display: inline-flex;
+	width: 1rem;
+	height: 1rem;
+	flex-shrink: 0;
+}
+.roost-theme-icon svg,
+.roost-theme-caret svg {
+	width: 100%;
+	height: 100%;
+}
+.roost-theme-caret {
+	margin-inline-start: .2rem;
+	transition: transform .2s var(--roost-ease);
+}
+.roost-theme-trigger[aria-expanded='true'] .roost-theme-caret {
+	transform: rotate(180deg);
+}
+.roost-theme-picker[data-selected-theme='dark'] .roost-theme-icon:not([data-roost-icon='dark']),
+.roost-theme-picker[data-selected-theme='light'] .roost-theme-icon:not([data-roost-icon='light']),
+.roost-theme-picker[data-selected-theme='auto'] .roost-theme-icon:not([data-roost-icon='auto']) {
+	display: none;
+}
+.roost-theme-menu {
+	position: absolute;
+	top: calc(100% + .45rem);
+	inset-inline-end: 0;
+	min-width: 8.5rem;
+	margin: 0;
+	padding: .35rem;
+	list-style: none;
+	border: 1px solid var(--sl-color-hairline-shade);
+	border-radius: 12px;
+	background: var(--sl-color-black);
+	box-shadow: var(--sl-shadow-lg);
+	z-index: 60;
+}
+.roost-theme-menu[hidden] {
+	display: none;
+}
+.roost-theme-menu button {
+	display: flex;
+	align-items: center;
+	gap: .55rem;
+	width: 100%;
+	padding: .5rem .65rem;
+	border: 0;
+	border-radius: 8px;
+	background: transparent;
+	color: var(--sl-color-gray-2);
+	font-family: inherit;
+	font-size: var(--sl-text-sm);
+	font-weight: 500;
+	text-align: start;
+	cursor: pointer;
+	transition: background-color .15s var(--roost-ease), color .15s var(--roost-ease);
+}
+.roost-theme-menu button svg {
+	width: 1rem;
+	height: 1rem;
+	flex-shrink: 0;
+}
+.roost-theme-menu button:hover {
+	background: var(--sl-color-accent-low);
+	color: var(--sl-color-accent);
+}
+.roost-theme-menu button[aria-selected='true'] {
+	background: var(--sl-color-accent);
+	color: var(--sl-color-text-invert);
+	font-weight: 600;
+}
+
+/* ---- 圆角 ---- */
 .sl-markdown-content .card,
 .sl-markdown-content .card-grid .card,
 .card,
@@ -49,86 +244,165 @@
 }
 .sl-markdown-content a:not(.sl-button) {
 	border-radius: 6px;
-	transition: color .18s ease, background-color .18s ease;
+	transition: color .2s var(--roost-ease), background-color .2s var(--roost-ease);
 }
 
-/* ---- 卡片：细边框 + 悬浮微抬 ---- */
+/* ---- 卡片：柔白细边 + 轻微悬浮 ---- */
 .card {
-	border: 1px solid var(--sl-color-gray-5) !important;
-	transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+	border: 1px solid var(--sl-color-hairline) !important;
+	background: var(--sl-color-black) !important;
+	box-shadow: var(--sl-shadow-sm);
+	transition: transform .2s var(--roost-ease), border-color .2s var(--roost-ease), box-shadow .2s var(--roost-ease);
 }
 .card:hover {
 	transform: translateY(-3px);
 	border-color: var(--sl-color-accent) !important;
-	box-shadow: 0 10px 28px -12px color-mix(in srgb, var(--sl-color-accent) 55%, transparent);
+	box-shadow: var(--sl-shadow-md);
+}
+.sl-markdown-content .card p { margin-bottom: .6rem; }
+.sl-markdown-content .card p:last-child { margin-bottom: 0; }
+.sl-markdown-content .card a { font-weight: 600; }
+
+/* ---- Hero：明暗两套主题统一为「彩色鸟巢 + 标题」单列居中布局 ---- */
+.hero {
+	position: relative;
+}
+/* 不使用横版字标，统一由 h1 显示鸟巢图标 + 标题 */
+.hero > img {
+	display: none !important;
+}
+/* 覆盖 Starlight 宽屏 7fr/4fr 左右分栏，强制单列居中 */
+html .content-panel .hero {
+	grid-template-columns: 100% !important;
+	align-items: center;
+	text-align: center;
+	padding-block: clamp(2.5rem, 1rem + 8vmin, 7rem);
+}
+html .hero .stack {
+	text-align: center !important;
+	align-items: center;
+}
+html .hero .copy {
+	align-items: center !important;
+}
+.hero h1[data-page-title] {
+	position: static;
+	width: auto;
+	height: auto;
+	overflow: visible;
+	clip-path: none;
+	white-space: normal;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: .5rem;
+	font-size: clamp(2.5rem, 8vw, 3.75rem);
+	font-weight: 700;
+	color: var(--sl-color-white);
+	margin: 0 auto .25rem;
+}
+.hero h1[data-page-title]::before {
+	content: '';
+	display: inline-block;
+	flex-shrink: 0;
+	width: 1em;
+	height: 1em;
+	background: url('/roost.svg') center / contain no-repeat;
+}
+html .hero .tagline {
+	color: var(--sl-color-gray-2);
+	font-size: 1.125rem;
+	font-weight: 500;
+}
+html .hero .actions {
+	justify-content: center !important;
+	gap: .75rem;
+	margin-top: 1.75rem;
+}
+.hero .sl-link-button {
+	border-radius: 999px !important;
+	box-shadow: none !important;
+	justify-content: center;
+	min-width: 132px;
+	padding: .68rem 1.35rem !important;
+	transition: transform .2s var(--roost-ease), background-color .2s var(--roost-ease), border-color .2s var(--roost-ease), box-shadow .2s var(--roost-ease);
+}
+.hero .sl-link-button.minimal {
+	border: 1px solid var(--sl-color-hairline-shade) !important;
+	background: var(--sl-color-black) !important;
+	color: var(--sl-color-white) !important;
+	box-shadow: var(--sl-shadow-sm);
+}
+.hero .sl-link-button.minimal:hover {
+	border-color: var(--sl-color-accent) !important;
+	color: var(--sl-color-accent) !important;
+	box-shadow: var(--sl-shadow-md);
+}
+.hero .sl-link-button.primary {
+	background: var(--sl-color-accent) !important;
+	color: #ffffff !important;
+	box-shadow: 0 8px 20px -10px rgba(43, 127, 212, 0.6);
+}
+.hero .sl-link-button.primary:hover {
+	background: var(--sl-color-accent-high) !important;
+	box-shadow: 0 10px 24px -10px rgba(43, 127, 212, 0.7);
+}
+.hero .sl-link-button:hover {
+	transform: translateY(-2px);
 }
 
-/* ---- Hero：渐变光斑背景 + 圆角容器 ---- */
- .hero {
-	position: relative;
-	overflow: hidden;
- }
- .hero::before {
-	content: '';
-	position: absolute;
-	inset: -40% 10% auto 10%;
-	height: 340px;
-	background: radial-gradient(ellipse at 50% 40%, color-mix(in srgb, var(--sl-color-accent) 16%, transparent), transparent 68%);
-	pointer-events: none;
-	z-index: 0;
- }
- .hero > * { position: relative; z-index: 1; }
- .hero .sl-button,
- .hero a[class*='button'] {
-	border-radius: 999px !important;
-	box-shadow: 0 6px 20px -10px color-mix(in srgb, var(--sl-color-accent) 70%, transparent);
-	transition: transform .18s ease, box-shadow .18s ease;
- }
- .hero a:hover { transform: translateY(-2px); }
-
-/* ---- 侧边栏：当前项圆角胶囊 ---- */
+/* ---- 侧边栏当前项胶囊 ---- */
 nav[aria-label='Sidebar'] a[aria-current='page'],
 .sl-sidebar a[aria-current='page'] {
-	border-radius: 9px !important;
-	background: color-mix(in srgb, var(--sl-color-accent) 12%, transparent) !important;
+	border-radius: 999px !important;
+	background: var(--sl-color-accent-low) !important;
+	color: var(--sl-color-accent) !important;
+	font-weight: 600;
 }
 nav[aria-label='Sidebar'] a,
 .sl-sidebar a {
-	border-radius: 9px;
-	transition: background-color .16s ease;
+	border-radius: 999px;
+	transition: background-color .2s var(--roost-ease);
 }
 
-/* ---- 正文：表格 / 代码块 / 提示框圆角 ---- */
+/* ---- 正文圆角 ---- */
 .sl-markdown-content table { border-radius: 12px; overflow: hidden; }
 .sl-markdown-content pre,
-.sl-markdown-content :not(pre) > code {
-	border-radius: 10px;
-}
-.sl-markdown-content .notice {
-	border-radius: 12px;
-}
+.sl-markdown-content :not(pre) > code { border-radius: 10px; }
+.sl-markdown-content .notice { border-radius: 12px; }
 
-/* ---- 顶部导航：细分隔线 ---- */
-header.header {
-	backdrop-filter: blur(10px);
-}
-
-/* ---- 首页特性胶囊 ---- */
+/* ---- 首页特性胶囊（AstrBot 顶部那种标签胶囊） ---- */
 .roost-features {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 10px;
-	margin: 1.5rem 0 2rem;
+	justify-content: center;
+	gap: 8px;
+	margin: 1.5rem 0 2.5rem;
 }
 .roost-pill {
 	display: inline-flex;
 	align-items: center;
-	padding: 7px 15px;
+	padding: 6px 15px;
 	border-radius: 999px;
-	border: 1px solid var(--sl-color-accent-low);
-	background: color-mix(in srgb, var(--sl-color-accent) 8%, var(--sl-color-bg));
+	border: 1px solid transparent;
+	background: var(--sl-color-accent-low);
 	color: var(--sl-color-accent-high);
 	font-size: .875rem;
-	font-weight: 500;
-	box-shadow: 0 3px 12px -8px color-mix(in srgb, var(--sl-color-accent) 60%, transparent);
+	font-weight: 600;
+}
+html[data-theme='dark'] .roost-pill {
+	color: var(--sl-color-accent);
+}
+
+/* ---- 项目卡片图标统一使用 Roost 鸟巢标志 ---- */
+.roost-cards .card svg.icon { display: none; }
+.roost-cards .card .title::before {
+	content: '';
+	display: inline-block;
+	flex-shrink: 0;
+	width: 1.4em;
+	height: 1.4em;
+	border: 1px solid var(--sl-color-hairline);
+	background: var(--sl-color-gray-6) url('/roost.svg') center / 78% no-repeat;
+	border-radius: 10px;
 }

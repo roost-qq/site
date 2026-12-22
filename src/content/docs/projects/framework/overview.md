@@ -6,8 +6,6 @@ title: "栖 Roost"
 
 # 栖 Roost
 
-> `qq-bot-roost` · 倦飞之鸟，终有一栖
-
 **填 AppID + AppSecret 就能连上 QQ 官方机器人。零依赖，插件可写任意语言，自带可视化面板。**
 
 <img src="https://img.shields.io/badge/Node.js-22.13%2B-339933?logo=node.js&logoColor=white" alt="Node.js 22.13+">

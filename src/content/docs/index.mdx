@@ -3,7 +3,10 @@ title: 栖 Roost
 description: qq-bot-roost 开源 QQ 机器人框架、dsh-roost 宿主及插件与人格市场
 template: splash
 hero:
-  tagline: 倦飞之鸟，终有一栖 —— 零依赖 QQ 机器人框架与 AI 宿主生态
+  image:
+    file: ../../assets/roost-horizontal.svg
+    alt: 栖 Roost 品牌标志
+  tagline: 零依赖 QQ 机器人框架与 AI 宿主生态
   actions:
     - text: 面板预览
       link: /preview/
@@ -33,20 +36,30 @@ import { Card, CardGrid } from '@astrojs/starlight/components';
 
 ## 开源项目
 
-<CardGrid stagger>
+<div class="roost-cards">
+<CardGrid>
 	<Card title="qq-bot-roost" icon="puzzle">
-		零依赖 QQ 官方机器人框架，支持多机器人同进程、多语言插件与可视化面板。[阅读文档](/projects/framework/overview/)
+		零依赖 QQ 官方机器人框架，支持多机器人同进程、多语言插件与可视化面板。
+
+		[阅读文档 →](/projects/framework/overview/)
 	</Card>
 	<Card title="dsh-roost" icon="setting">
-		面向 DSH 的宿主插件，提供任务、记忆、权限与面板管理。[阅读文档](/projects/host/overview/)
+		面向 DSH 的宿主插件，提供任务、记忆、权限与面板管理。
+
+		[阅读文档 →](/projects/host/overview/)
 	</Card>
 	<Card title="qq-bot-roost-plugins" icon="add-document">
-		官方插件仓与插件开发规范，支持独立扩展与自动更新。[插件开发](/projects/plugin-dev/overview/)
+		官方插件仓与插件开发规范，支持独立扩展与自动更新。
+
+		[插件开发 →](/projects/plugin-dev/overview/)
 	</Card>
 	<Card title="dsh-roost-personas" icon="open-book">
-		人格预设与人设合集仓库，供宿主与机器人按需载入。[人格仓说明](/projects/personas-repo/overview/)
+		人格预设与人设合集仓库，供宿主与机器人按需载入。
+
+		[人格仓说明 →](/projects/personas-repo/overview/)
 	</Card>
 </CardGrid>
+</div>
 
 ## 面板预览
 
