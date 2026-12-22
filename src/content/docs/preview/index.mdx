@@ -1,0 +1,30 @@
+---
+title: 面板预览
+description: 由 qq-bot-roost 与 dsh-roost 真实前端代码驱动的交互式演示，不使用界面截图
+---
+
+这里展示的是两仓**真实前端代码**的静态预览：界面、样式和交互逻辑直接来自仓库，只替换了后端数据源为一套虚构的演示数据。不连接真实 QQ 账号，读写操作不会生效。
+
+## 框架控制台 · qq-bot-roost
+
+来源：`bot/web/`（`index.html`、`app.js`、`style.css` 等原样加载），演示数据覆盖机器人状态、消息账本、插件、统计与日志。
+
+[在新窗口打开框架预览](/preview/framework/)
+
+<div style="border:1px solid var(--sl-color-gray-5);border-radius:10px;overflow:hidden;background:#f8f5f1">
+<iframe src="/preview/framework/" title="qq-bot-roost 框架控制台预览" style="display:block;width:100%;height:720px;border:0"></iframe>
+</div>
+
+## 宿主面板 · dsh-roost
+
+来源：`dsh-roost/client/client.js`（真实 React 前端编译产物），配 `__ModuleLoader__` 与 DSH 主题令牌运行，演示数据覆盖接入进度、会话、人格、记忆与扩展。
+
+[在新窗口打开宿主预览](/preview/host/)
+
+<div style="border:1px solid var(--sl-color-gray-5);border-radius:10px;overflow:hidden;background:#14171c">
+<iframe src="/preview/host/" title="dsh-roost 宿主面板预览" style="display:block;width:100%;height:720px;border:0"></iframe>
+</div>
+
+## 为什么不用截图
+
+仓库内的面板截图会随版本迭代过时；这里直接运行真实前端产物与演示数据，前端每次从源码重新构建时预览会同步更新。

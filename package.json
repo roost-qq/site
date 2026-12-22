@@ -7,7 +7,9 @@
     "start": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "astro": "astro"
+    "astro": "astro",
+    "sync": "node scripts/sync-content.mjs",
+    "preview:build": "node scripts/build-preview.mjs"
   },
   "dependencies": {
     "@astrojs/starlight": "^0.43.4",
@@ -15,6 +17,8 @@
     "sharp": "^0.35.3"
   },
   "devDependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
     "wrangler": "^4.176.2"
   }
 }

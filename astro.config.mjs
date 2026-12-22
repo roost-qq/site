@@ -4,22 +4,28 @@ import starlight from '@astrojs/starlight';
 
 // https://astro.build/config
 export default defineConfig({
-	site: 'https://jfzn.me',
+	site: 'https://roost.jfzn.me',
 	integrations: [
 		starlight({
-			title: 'Roost',
+			title: '栖 Roost',
 			social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/roost-qq' }],
 			sidebar: [
+				{ label: '面板预览', link: '/preview/' },
 				{
-					label: 'Guides',
+					label: '市场目录',
 					items: [
-						// Each item here is one entry in the navigation menu.
-						{ label: 'Example Guide', slug: 'guides/example' },
+						{ label: '插件市场', slug: 'market/plugins' },
+						{ label: '人格市场', slug: 'market/personas' },
 					],
 				},
 				{
-					label: 'Reference',
-					items: [{ autogenerate: { directory: 'reference' } }],
+					label: '项目文档',
+					items: [
+						{ label: 'qq-bot-roost 框架', items: [{ autogenerate: { directory: 'projects/framework' } }] },
+						{ label: 'dsh-roost 宿主', items: [{ autogenerate: { directory: 'projects/host' } }] },
+						{ label: '插件开发', items: [{ autogenerate: { directory: 'projects/plugin-dev' } }] },
+						{ label: '人格仓', items: [{ autogenerate: { directory: 'projects/personas-repo' } }] },
+					],
 				},
 			],
 		}),

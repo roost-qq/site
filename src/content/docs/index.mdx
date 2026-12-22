@@ -1,40 +1,64 @@
 ---
-title: Welcome to Starlight
-description: Get started building your docs site with Starlight.
-template: splash # Remove or comment out this line to display the site sidebar on this page.
+title: 栖 Roost
+description: qq-bot-roost 开源 QQ 机器人框架、dsh-roost 宿主及插件与人格市场
+template: splash
 hero:
-  tagline: Congrats on setting up a new Starlight project!
-  image:
-    file: ../../assets/houston.webp
+  tagline: 倦飞之鸟，终有一栖 —— 零依赖 QQ 机器人框架与 AI 宿主生态
   actions:
-    - text: Example Guide
-      link: /guides/example/
+    - text: 面板预览
+      link: /preview/
       icon: right-arrow
-    - text: Read the Starlight docs
-      link: https://starlight.astro.build
+    - text: 框架文档
+      link: /projects/framework/overview/
+      icon: open-book
+      variant: minimal
+    - text: 插件市场
+      link: /market/plugins/
+      icon: open-book
+      variant: minimal
+    - text: GitHub 组织
+      link: https://github.com/roost-qq
       icon: external
       variant: minimal
 ---
 
 import { Card, CardGrid } from '@astrojs/starlight/components';
 
-## Next steps
+## 开源项目
 
 <CardGrid stagger>
-	<Card title="Update content" icon="pencil">
-		Edit `src/content/docs/index.mdx` to see this page change.
+	<Card title="qq-bot-roost" icon="puzzle">
+		零依赖 QQ 官方机器人框架，支持多机器人同进程、多语言插件与可视化面板。[阅读文档](/projects/framework/overview/)
 	</Card>
-	<Card title="Change page layout" icon="document">
-		Delete `template: splash` in `src/content/docs/index.mdx` to display a
-		sidebar on this page.
+	<Card title="dsh-roost" icon="setting">
+		面向 DSH 的宿主插件，提供任务、记忆、权限与面板管理。[阅读文档](/projects/host/overview/)
 	</Card>
-	<Card title="Add new content" icon="add-document">
-		Add Markdown or MDX files to `src/content/docs` to create new pages.
+	<Card title="qq-bot-roost-plugins" icon="add-document">
+		官方插件仓与插件开发规范，支持独立扩展与自动更新。[插件开发](/projects/plugin-dev/overview/)
 	</Card>
-	<Card title="Configure your site" icon="setting">
-		Edit your `sidebar` and other config in `astro.config.mjs`.
+	<Card title="dsh-roost-personas" icon="open-book">
+		人格预设与人设合集仓库，供宿主与机器人按需载入。[人格仓说明](/projects/personas-repo/overview/)
 	</Card>
-	<Card title="Read the docs" icon="open-book">
-		Learn more in [the Starlight Docs](https://starlight.astro.build/).
+</CardGrid>
+
+## 面板预览
+
+<CardGrid>
+	<Card title="框架控制台" icon="laptop">
+		由 `qq-bot-roost` 真实前端（`web/`）渲染，配一套虚构演示数据，可直接点击切换页签。[打开框架预览](/preview/framework/)
+	</Card>
+	<Card title="宿主面板" icon="setting">
+		由 `dsh-roost` 真实前端（`client/client.js`）渲染，不依赖过时截图。[打开宿主预览](/preview/host/)
+	</Card>
+</CardGrid>
+
+## 市场目录
+
+<CardGrid>
+	<Card title="插件市场" icon="pencil">
+		收录 32 个官方维护插件，含分类、版本、分级与功能说明。[浏览插件](/market/plugins/)
+	</Card>
+	<Card title="人格市场" icon="document">
+		收录 349 个人格预设与 16 个合集包，支持按标签检索。[浏览人格](/market/personas/)
 	</Card>
 </CardGrid>
