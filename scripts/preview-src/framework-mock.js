@@ -49,5 +49,35 @@
     return Promise.resolve(makeResponse({ ok: true, message: '演示模式：操作仅在本地展示，不会写入真实数据' }, 200));
   };
 
+  /* 演示模式下模拟 SSE 长连接：/api/stream 打开即成功，周期推 status，
+   * 让「实时连接断开，正在重连…」横幅不出现，概览状态保持在线。 */
+  const STATUS = (window.ROOST_DEMO && window.ROOST_DEMO.FRAMEWORK && window.ROOST_DEMO.FRAMEWORK['/api/status']) || {};
+  class DemoEventSource {
+    constructor(url) {
+      this.url = String(url);
+      this.readyState = 1;
+      this.listeners = {};
+      this.__url = this.url;
+      // 异步触发 open 与首帧 status，避免构造期回调早于监听器注册
+      setTimeout(() => {
+        this.onopen && this.onopen({ target: this });
+        this.emit('status', STATUS);
+      }, 0);
+      this._timer = setInterval(() => this.emit('status', STATUS), 30000);
+    }
+    addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
+    emit(type, data) {
+      const ev = { data: typeof data === 'string' ? data : JSON.stringify(data), type };
+      (this.listeners[type] || []).forEach((fn) => { try { fn(ev); } catch {} });
+      const handler = this['on' + type];
+      if (typeof handler === 'function') { try { handler(ev); } catch {} }
+    }
+    close() { this.readyState = 2; clearInterval(this._timer); }
+  }
+  DemoEventSource.CONNECTING = 0;
+  DemoEventSource.OPEN = 1;
+  DemoEventSource.CLOSED = 2;
+  window.EventSource = DemoEventSource;
+
   window.__ROOST_PREVIEW_MODE__ = 'framework';
 })();

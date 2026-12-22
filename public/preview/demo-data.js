@@ -29,25 +29,34 @@
     { openid: 'usr_xiaoman', name: '小满', alias: '小满', level: 2, messages: 41, lastAt: t(180) },
   ];
 
+  /** 账本条目：chatId 与 GROUPS 对齐，字段按后端 /api/ledger/chat 原样提供 */
   const LEDGER = [
-    { seq: 1248, ts: t(6), chat: '晨光技术茶话会', type: 'message', sender: '阿枝', plugin: '', source: 'group', text: '这个周末有人一起去图书馆那边坐坐吗？顺便把 CI 的小问题收个尾。' },
-    { seq: 1247, ts: t(8), chat: '晨光技术茶话会', type: 'reply', sender: '栖·小雀', plugin: 'core', source: 'mention', text: '我记下了～ 周六上午十点，地点默认上次那家靠窗的咖啡角。' },
-    { seq: 1246, ts: t(21), chat: '晨光技术茶话会', type: 'message', sender: '北屿', plugin: '', source: 'group', text: '刚把依赖镜像的回退逻辑补了个单测，本地 8 个检查全绿。' },
-    { seq: 1245, ts: t(54), chat: '开源协作小屋', type: 'command', sender: '云吞', plugin: '群管助手', source: 'command', text: '/rank 本周' },
-    { seq: 1244, ts: t(95), chat: '周末徒步组队', type: 'message', sender: '小满', plugin: '', source: 'group', text: '路线图已经放到群文件了，这次全程大概 8 公里，难度不大。' },
-    { seq: 1243, ts: t(142), chat: '晨光技术茶话会', type: 'reply', sender: '栖·小雀', plugin: '记忆抽屉', source: 'active', text: '提醒一下：上次说的接口文档整理，截止日是这周五下午。' },
+    { seq: 1248, msgId: 'demo-1248', msgIdx: '1248', kind: 'group', chatId: 'grp_morning', userId: 'usr_azhi', userName: '阿枝', card: '阿枝', at: t(6), content: '这个周末有人一起去图书馆那边坐坐吗？顺便把 CI 的小问题收个尾。', source: 'group', self: false, chat: '晨光技术茶话会', type: 'message', sender: '阿枝', plugin: '', text: '这个周末有人一起去图书馆那边坐坐吗？顺便把 CI 的小问题收个尾。' },
+    { seq: 1247, msgId: 'demo-1247', msgIdx: '1247', kind: 'group', chatId: 'grp_morning', userId: '', userName: '', nickname: '栖·小雀', at: t(8), content: '我记下了～ 周六上午十点，地点默认上次那家靠窗的咖啡角。', source: 'active', self: true, chat: '晨光技术茶话会', type: 'reply', sender: '栖·小雀', plugin: 'core', text: '我记下了～ 周六上午十点，地点默认上次那家靠窗的咖啡角。' },
+    { seq: 1246, msgId: 'demo-1246', msgIdx: '1246', kind: 'group', chatId: 'grp_morning', userId: 'usr_beiyu', userName: '北屿', card: '北屿', at: t(21), content: '刚把依赖镜像的回退逻辑补了个单测，本地 8 个检查全绿。', source: 'group', self: false, chat: '晨光技术茶话会', type: 'message', sender: '北屿', plugin: '', text: '刚把依赖镜像的回退逻辑补了个单测，本地 8 个检查全绿。' },
+    { seq: 1245, msgId: 'demo-1245', msgIdx: '1245', kind: 'group', chatId: 'grp_oss', userId: 'usr_yuntun', userName: '云吞', card: '云吞', at: t(54), content: '/rank 本周', source: 'command', self: false, chat: '开源协作小屋', type: 'command', sender: '云吞', plugin: 'group-admin', text: '/rank 本周' },
+    { seq: 1244, msgId: 'demo-1244', msgIdx: '1244', kind: 'group', chatId: 'grp_trail', userId: 'usr_xiaoman', userName: '小满', card: '小满', at: t(95), content: '路线图已经放到群文件了，这次全程大概 8 公里，难度不大。', source: 'group', self: false, chat: '周末徒步组队', type: 'message', sender: '小满', plugin: '', text: '路线图已经放到群文件了，这次全程大概 8 公里，难度不大。' },
+    { seq: 1243, msgId: 'demo-1243', msgIdx: '1243', kind: 'group', chatId: 'grp_morning', userId: '', userName: '', nickname: '栖·小雀', at: t(142), content: '提醒一下：上次说的接口文档整理，截止日是这周五下午。', source: 'active', self: true, chat: '晨光技术茶话会', type: 'reply', sender: '栖·小雀', plugin: 'knowledge', text: '提醒一下：上次说的接口文档整理，截止日是这周五下午。' },
   ];
 
-  const PLUGINS = [
-    { id: 'group-steward', name: '群管助手', version: '1.4.2', description: '入群审核、发言统计与群内权限复核。', shortDesc: '入群审核与群内权限管理', icon: '', repo: 'roost-qq/qq-bot-roost-plugins', supportPlatforms: ['qq'], frameworkVersion: '>=1.2.0', provides: { commands: ['/rank', '/approve'], tools: [], hooks: ['group_join'] }, engines: {}, enginesOk: true, enabled: true, loaded: true, kind: 'market', runtime: 'node', processState: 'running', updatedAt: now - 3 * day },
-    { id: 'memory-drawer', name: '记忆抽屉', version: '0.9.6', description: '按会话整理长期事实与待办摘要。', shortDesc: '会话记忆与待办摘要', icon: '', repo: 'roost-qq/qq-bot-roost-plugins', supportPlatforms: ['qq'], frameworkVersion: '>=1.2.0', provides: { commands: ['/remember', '/recall'], tools: ['memory.write'], hooks: [] }, engines: {}, enginesOk: true, enabled: true, loaded: true, kind: 'market', runtime: 'node', processState: 'running', updatedAt: now - 6 * day },
-    { id: 'sticker-lab', name: '表情工坊', version: '0.8.1', description: '群内表情整理、检索与标签补全。', shortDesc: '表情整理与检索', icon: '', repo: 'roost-qq/qq-bot-roost-plugins', supportPlatforms: ['qq'], frameworkVersion: '>=1.2.0', provides: { commands: ['/sticker'], tools: [], hooks: [] }, engines: {}, enginesOk: true, enabled: true, loaded: true, kind: 'market', runtime: 'node', processState: 'running', updatedAt: now - 11 * day },
-    { id: 'channel-sync', name: '频道同步', version: '0.5.0', description: '把精选消息同步到频道子区。', shortDesc: '消息同步到频道', icon: '', repo: 'roost-qq/qq-bot-roost-plugins', supportPlatforms: ['qq'], frameworkVersion: '>=1.2.0', provides: { commands: ['/sync'], tools: [], hooks: ['message'] }, engines: {}, enginesOk: true, enabled: false, loaded: false, kind: 'market', runtime: 'node', processState: 'stopped', updatedAt: now - 20 * day },
+  /** 插件：取自 qq-bot-roost-plugins/index.json 的真实条目（id / name / version / description 对齐仓库） */
+  const PLUGIN_SEED = [
+    ['ai-native', 'AI 原生对话', '0.8.1', '直连模型（OpenAI 兼容），带人格、多话题、记忆检索、知识库与工具调用；不依赖 DSH', ['/ai'], ['ai.chat']],
+    ['group-admin', '群管', '1.1.2', '禁言、解禁、踢人、群信息（需要机器人是群管理员）', ['/ban', '/unban', '/kick'], []],
+    ['media-parser', '流媒体聚合解析', '0.8.0', '自动解析分享链接，支持 B 站与抖音互动通知、私信提醒', [], ['media.parse']],
+    ['weather-card', '天气播报', '1.0.4', '问「上海天气」就回一张天气卡图片，支持多地区与每日定时播报', ['/weather'], []],
   ];
+  const PLUGINS = PLUGIN_SEED.map(([id, name, version, description, commands, tools], i) => ({
+    id, name, version, description, shortDesc: description.slice(0, 28), icon: '',
+    repo: 'roost-qq/qq-bot-roost-plugins', supportPlatforms: ['qq'], frameworkVersion: '>=1.2.0',
+    provides: { commands, tools, hooks: [] }, engines: {}, enginesOk: true,
+    enabled: i < 3, loaded: i < 3, kind: 'market', runtime: 'node',
+    processState: i < 3 ? 'running' : 'stopped', updatedAt: now - (3 + i * 6) * day,
+  }));
 
   const LOGS = [
     { t: t(1), level: 'info', tag: 'gateway', msg: '网关心跳正常，会话保持中', time: new Date(t(1)).toLocaleTimeString('zh-CN', { hour12: false }) },
-    { t: t(6), level: 'info', tag: 'plugin', msg: '[群管助手] 入群申请已通过：云吞', time: new Date(t(6)).toLocaleTimeString('zh-CN', { hour12: false }) },
+    { t: t(6), level: 'info', tag: 'plugin', msg: '[群管] 入群申请已通过：云吞', time: new Date(t(6)).toLocaleTimeString('zh-CN', { hour12: false }) },
     { t: t(19), level: 'info', tag: 'ledger', msg: '账本写入 1 条消息，累计 1248 条', time: new Date(t(19)).toLocaleTimeString('zh-CN', { hour12: false }) },
     { t: t(44), level: 'warn', tag: 'rate', msg: '「开源协作小屋」触发限频，已按 30 条/分钟放行', time: new Date(t(44)).toLocaleTimeString('zh-CN', { hour12: false }) },
     { t: t(88), level: 'info', tag: 'deps', msg: '依赖检查完成，4 个插件均满足版本要求', time: new Date(t(88)).toLocaleTimeString('zh-CN', { hour12: false }) },
@@ -96,9 +105,9 @@
     '/api/logs': LOGS,
     '/api/groups': GROUPS,
     '/api/plugins': PLUGINS,
-    '/api/plugins/dashboard': { tabs: [{ id: 'group-steward', label: '群管助手' }, { id: 'memory-drawer', label: '记忆抽屉' }] },
-    '/api/ledger/stats': { available: true, total: 1248, rows: 1248, oldestAt: now - 30 * day, newestAt: t(6), seqMax: 1248, unresolvedRefs: 2, retentionDays: 30, bytes: 4216832, file: 'data/bots/main/events.db', byChat: GROUPS.map((g) => ({ chat: g.name, count: g.messages })), mediaRows: 18, saveImages: false, imageMaxKb: 20480 },
-    '/api/ledger/chat': { items: LEDGER, total: 1248, hasMore: true },
+    '/api/plugins/dashboard': { tabs: [{ id: 'group-admin', label: '群管' }, { id: 'ai-native', label: 'AI 原生对话' }] },
+    '/api/ledger/stats': { available: true, total: 1248, rows: 1248, oldestAt: now - 30 * day, newestAt: t(6), seqMax: 1248, unresolvedRefs: 2, retentionDays: 30, bytes: 4216832, file: 'data/bots/main/events.db', byChat: GROUPS.map((g) => ({ chatId: g.group_openid, kind: 'group', name: g.name, rows: g.messages, newestAt: g.lastActiveAt, lastContent: LEDGER.find((l) => l.chatId === g.group_openid)?.content || '' })), mediaRows: 18, saveImages: false, imageMaxKb: 20480 },
+    '/api/ledger/chat': { available: true, items: LEDGER, total: 1248, hasMore: true },
     '/api/ledger/search': { items: LEDGER, total: LEDGER.length, q: '' },
     '/api/ledger/emoji': { items: [{ id: 'e1', name: '点头', count: 46 }, { id: 'e2', name: '咖啡', count: 31 }, { id: 'e3', name: '收工', count: 22 }] },
     '/api/ledger/export': 'seq,时间,会话,类型,发送者,插件,来源,正文\n' + LEDGER.map((l) => `${l.seq},${new Date(l.ts).toLocaleString('zh-CN')},${l.chat},${l.type},${l.sender},${l.plugin},${l.source},"${l.text}"`).join('\n') + '\n',
@@ -183,7 +192,7 @@
       ignoreWords: ['/'], groupPolicy: { allowAll: false, whitelist: ['晨光技术茶话会', '开源协作小屋'] },
       memory: { facts: true, diary: true, graph: true }, tts: { enabled: false },
     } },
-    '/chats': { ok: true, chats: GROUPS.map((g) => ({ id: g.group_openid, name: g.name, type: 'group', messages: g.messages, lastAt: g.lastActiveAt, members: g.members })) },
+    '/chats': { ok: true, chats: GROUPS.map((g) => ({ chatId: g.group_openid, id: g.group_openid, title: g.name, name: g.name, kind: 'group', type: 'group', messages: g.messages, count: g.messages, lastAt: g.lastActiveAt, newestAt: g.lastActiveAt, members: g.members })) },
     '/usage': {
       ok: true, days: SERIES.map((s, i) => ({
         day: s.day, messages: s.messages, commands: s.commands,
@@ -235,8 +244,8 @@
     '/affinity': { ok: true, items: USERS.map((u) => ({ name: u.name, score: 40 + u.level * 8, chats: u.messages })) },
     '/logs': { ok: true, items: LOGS.map((l) => ({ ...l, time: new Date(l.t).toLocaleTimeString('zh-CN', { hour12: false }) })), total: LOGS.length },
     '/review/log': { ok: true, items: [
-      { id: 'r1', at: t(30), action: 'release', by: '阿枝', target: '群管助手', result: 'approved', note: '白名单复核通过' },
-      { id: 'r2', at: t(190), action: 'diffGuard', by: 'system', target: '记忆抽屉', result: 'passed', note: '无敏感路径写入' },
+      { id: 'r1', at: t(30), action: 'release', by: '阿枝', target: '群管', result: 'approved', note: '白名单复核通过' },
+      { id: 'r2', at: t(190), action: 'diffGuard', by: 'system', target: 'AI 原生对话', result: 'passed', note: '无敏感路径写入' },
     ], total: 2 },
     '/group/decisions': { ok: true, items: [
       { id: 'g1', at: t(6), group: '晨光技术茶话会', action: 'approve', target: '云吞', result: 'done', reason: '入群申请通过' },

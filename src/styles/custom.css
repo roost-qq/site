@@ -1,0 +1,134 @@
+/* MiSans 官方自托管字体（WOFF2，源自 hyperos.mi.com/font/download）
+ * 版权所有 © Xiaomi。依据《MiSans 字体知识产权许可协议》随站使用，
+ * 协议副本见 /fonts/misans/MiSans-LICENSE.pdf，署名见 /license/。
+ */
+@font-face {
+	font-family: 'MiSans';
+	src: url('/fonts/misans/MiSans-Regular.woff2') format('woff2');
+	font-weight: 400;
+	font-style: normal;
+	font-display: swap;
+}
+@font-face {
+	font-family: 'MiSans';
+	src: url('/fonts/misans/MiSans-Medium.woff2') format('woff2');
+	font-weight: 500;
+	font-style: normal;
+	font-display: swap;
+}
+@font-face {
+	font-family: 'MiSans';
+	src: url('/fonts/misans/MiSans-Semibold.woff2') format('woff2');
+	font-weight: 600;
+	font-style: normal;
+	font-display: swap;
+}
+@font-face {
+	font-family: 'MiSans';
+	src: url('/fonts/misans/MiSans-Bold.woff2') format('woff2');
+	font-weight: 700;
+	font-style: normal;
+	font-display: swap;
+}
+
+:root {
+	--sl-font: 'MiSans', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+	--sl-font-mono: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+	--roost-radius: 14px;
+}
+
+/* ---- 圆角：卡片 / 按钮 / 输入框 ---- */
+.sl-markdown-content .card,
+.sl-markdown-content .card-grid .card,
+.card,
+.sl-container .card {
+	border-radius: var(--roost-radius) !important;
+}
+:where(a, button, summary, input, select, textarea) {
+	border-radius: 10px;
+}
+.sl-markdown-content a:not(.sl-button) {
+	border-radius: 6px;
+	transition: color .18s ease, background-color .18s ease;
+}
+
+/* ---- 卡片：细边框 + 悬浮微抬 ---- */
+.card {
+	border: 1px solid var(--sl-color-gray-5) !important;
+	transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+}
+.card:hover {
+	transform: translateY(-3px);
+	border-color: var(--sl-color-accent) !important;
+	box-shadow: 0 10px 28px -12px color-mix(in srgb, var(--sl-color-accent) 55%, transparent);
+}
+
+/* ---- Hero：渐变光斑背景 + 圆角容器 ---- */
+ .hero {
+	position: relative;
+	overflow: hidden;
+ }
+ .hero::before {
+	content: '';
+	position: absolute;
+	inset: -40% 10% auto 10%;
+	height: 340px;
+	background: radial-gradient(ellipse at 50% 40%, color-mix(in srgb, var(--sl-color-accent) 16%, transparent), transparent 68%);
+	pointer-events: none;
+	z-index: 0;
+ }
+ .hero > * { position: relative; z-index: 1; }
+ .hero .sl-button,
+ .hero a[class*='button'] {
+	border-radius: 999px !important;
+	box-shadow: 0 6px 20px -10px color-mix(in srgb, var(--sl-color-accent) 70%, transparent);
+	transition: transform .18s ease, box-shadow .18s ease;
+ }
+ .hero a:hover { transform: translateY(-2px); }
+
+/* ---- 侧边栏：当前项圆角胶囊 ---- */
+nav[aria-label='Sidebar'] a[aria-current='page'],
+.sl-sidebar a[aria-current='page'] {
+	border-radius: 9px !important;
+	background: color-mix(in srgb, var(--sl-color-accent) 12%, transparent) !important;
+}
+nav[aria-label='Sidebar'] a,
+.sl-sidebar a {
+	border-radius: 9px;
+	transition: background-color .16s ease;
+}
+
+/* ---- 正文：表格 / 代码块 / 提示框圆角 ---- */
+.sl-markdown-content table { border-radius: 12px; overflow: hidden; }
+.sl-markdown-content pre,
+.sl-markdown-content :not(pre) > code {
+	border-radius: 10px;
+}
+.sl-markdown-content .notice {
+	border-radius: 12px;
+}
+
+/* ---- 顶部导航：细分隔线 ---- */
+header.header {
+	backdrop-filter: blur(10px);
+}
+
+/* ---- 首页特性胶囊 ---- */
+.roost-features {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+	margin: 1.5rem 0 2rem;
+}
+.roost-pill {
+	display: inline-flex;
+	align-items: center;
+	padding: 7px 15px;
+	border-radius: 999px;
+	border: 1px solid var(--sl-color-accent-low);
+	background: color-mix(in srgb, var(--sl-color-accent) 8%, var(--sl-color-bg));
+	color: var(--sl-color-accent-high);
+	font-size: .875rem;
+	font-weight: 500;
+	box-shadow: 0 3px 12px -8px color-mix(in srgb, var(--sl-color-accent) 60%, transparent);
+}
