@@ -5,6 +5,8 @@
   'use strict';
   const nativeFetch = window.fetch.bind(window);
   const DATA = (window.ROOST_DEMO && window.ROOST_DEMO.FRAMEWORK) || {};
+  const Link = window.RoostPreviewLink;
+  const online = () => (Link ? Link.isOnline() : true);
 
   function lookup(path) {
     if (Object.prototype.hasOwnProperty.call(DATA, path)) return DATA[path];
@@ -41,8 +43,24 @@
     }
     if (!path.startsWith('/api/')) return nativeFetch(input, init);
     const method = ((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+    // 框架的上下线按钮与宿主面板共享同一状态
+    if (method === 'POST' && /^\/api\/bots\/[^/]+\/(offline|online)$/.test(path)) {
+      const next = path.endsWith('/online');
+      if (Link) Link.setOnline(next);
+      return Promise.resolve(makeResponse({ ok: true, state: next ? 'online' : 'offline' }, 200));
+    }
     const body = lookup(path);
-    if (body !== undefined) return Promise.resolve(makeResponse(body, 200));
+    if (body !== undefined) {
+      // 与宿主预览共享在线状态
+      if (path === '/api/status' && body) {
+        return Promise.resolve(makeResponse({
+          ...body,
+          connected: online(),
+          state: online() ? body.state : 'offline',
+        }, 200));
+      }
+      return Promise.resolve(makeResponse(body, 200));
+    }
     if (method === 'GET' || method === 'HEAD') {
       return Promise.resolve(makeResponse({ ok: true, items: [], rows: [], list: [], total: 0 }, 200));
     }
@@ -59,11 +77,16 @@
       this.listeners = {};
       this.__url = this.url;
       // 异步触发 open 与首帧 status，避免构造期回调早于监听器注册
+      const frame = () => Object.assign({}, STATUS, {
+        connected: online(),
+        state: online() ? (STATUS.state || 'online') : 'offline',
+      });
       setTimeout(() => {
         this.onopen && this.onopen({ target: this });
-        this.emit('status', STATUS);
+        this.emit('status', frame());
       }, 0);
-      this._timer = setInterval(() => this.emit('status', STATUS), 30000);
+      this._timer = setInterval(() => this.emit('status', frame()), 30000);
+      if (Link) Link.onChange(() => this.emit('status', frame()));
     }
     addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
     emit(type, data) {
@@ -80,4 +103,12 @@
   window.EventSource = DemoEventSource;
 
   window.__ROOST_PREVIEW_MODE__ = 'framework';
+
+  if (Link && document.body) {
+    Link.mountBar({
+      href: '../host/?from=framework',
+      label: '切到宿主面板',
+      from: new URLSearchParams(location.search).get('from') === 'host',
+    });
+  }
 })();

@@ -75,13 +75,44 @@
     });
   }
 
+  const Link = window.RoostPreviewLink;
+  const online = () => (Link ? Link.isOnline() : true);
+
   function lookup(path) {
-    if (Object.prototype.hasOwnProperty.call(DATA, path)) return DATA[path];
+    const base = Object.prototype.hasOwnProperty.call(DATA, path) ? DATA[path] : undefined;
+    const onlineNow = online();
+    // 接入状态与框架预览共享：一边关闭/启动 Roost，另一边状态同步
+    if (path === '/setup' && base) {
+      return { ...base, running: onlineNow, webui: onlineNow ? '../framework/?from=host' : '' };
+    }
+    if (path === '/status' && base) {
+      return {
+        ...base,
+        connected: onlineNow,
+        listening: onlineNow,
+        status: onlineNow ? base.status : 'stopped',
+        roost: { ...(base.roost || {}), state: onlineNow ? 'online' : 'offline' },
+      };
+    }
+    if (base !== undefined) return base;
     const parts = path.split('/');
     while (parts.length > 2) {
       parts.pop();
       const parent = parts.join('/');
-      if (Object.prototype.hasOwnProperty.call(DATA, parent)) return DATA[parent];
+      if (Object.prototype.hasOwnProperty.call(DATA, parent)) {
+        const val = DATA[parent];
+        if (parent === '/setup') return { ...val, running: onlineNow, webui: onlineNow ? '../framework/?from=host' : '' };
+        if (parent === '/status') {
+          return {
+            ...val,
+            connected: onlineNow,
+            listening: onlineNow,
+            status: onlineNow ? val.status : 'stopped',
+            roost: { ...(val.roost || {}), state: onlineNow ? 'online' : 'offline' },
+          };
+        }
+        return val;
+      }
     }
     return undefined;
   }
@@ -102,6 +133,17 @@
     if (idx < 0) return nativeFetch(input, init);
     const key = '/' + path.slice(idx + marker.length).replace(/\/+$/, '');
     const method = ((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+    if (key === '/setup/webui' && method !== 'POST') {
+      return Promise.resolve(makeResponse({ ok: true, url: '../framework/?from=host' }));
+    }
+    if (key === '/setup/stop' && method === 'POST') {
+      if (Link) Link.setOnline(false);
+      return Promise.resolve(makeResponse({ ok: true, message: 'Roost 已关闭' }));
+    }
+    if (key === '/setup/start' && method === 'POST') {
+      if (Link) Link.setOnline(true);
+      return Promise.resolve(makeResponse({ ok: true, message: 'Roost 已启动' }));
+    }
     const body = lookup(key);
     if (body !== undefined) return Promise.resolve(makeResponse(body));
     if (method === 'GET' || method === 'HEAD') {
@@ -147,6 +189,22 @@
     }
   }
 
+  function mountLinkBar() {
+    if (!Link) return;
+    Link.mountBar({
+      href: '../framework/?from=host',
+      label: '切到框架面板',
+      from: new URLSearchParams(location.search).get('from') === 'framework',
+    });
+  }
+
+  mountLinkBar();
+  // 另一边上下线时同步刷新宿主主界面（本标签点击启停由 client.js 自己 reload）
+  if (Link) {
+    Link.onChange(function (_online, origin) {
+      if (origin === 'storage') location.reload();
+    });
+  }
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => setTimeout(mount, 0));
   } else {

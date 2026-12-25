@@ -29,9 +29,10 @@ function copyFile(src, dst) {
   fs.copyFileSync(src, dst);
 }
 
-/* 1. 共享编造测试数据 */
+/* 1. 共享编造测试数据与两套面板联动垫片 */
 fs.mkdirSync(OUT, { recursive: true });
 copyFile(path.join(SRC, 'demo-data.js'), path.join(OUT, 'demo-data.js'));
+copyFile(path.join(SRC, 'preview-link.js'), path.join(OUT, 'preview-link.js'));
 
 /* 2. 框架真实前端 */
 const fwOut = path.join(OUT, 'framework');
@@ -42,7 +43,7 @@ html = html.replace(/(src|href)="\/([^"]+)"/g, '$1="./$2"');
 // 移除框架自带的 slogan（不修改上游仓库，仅处理站点预览副本）
 html = html.replace(/\s*·\s*倦飞之鸟，终有一栖/g, '');
 html = html.replace(/倦飞之鸟，终有一栖\s*·\s*/g, '');
-const inject = '  <script src="../demo-data.js"></script>\n  <script src="./demo-mock.js"></script>\n';
+const inject = '  <script src="../preview-link.js"></script>\n  <script src="../demo-data.js"></script>\n  <script src="./demo-mock.js"></script>\n';
 if (!html.includes('src="./demo-mock.js"')) {
   // 框架 1.2.8 起入口改为 <script type="module" src="./app.js"></script>
   html = html.replace(/(<script\b[^>]*\bsrc="\.\/app\.js"[^>]*>)/, inject + '$1');
@@ -74,6 +75,7 @@ fs.writeFileSync(path.join(hostOut, 'index.html'), `<!DOCTYPE html>
 </head>
 <body>
 <div id="roost-root"></div>
+<script src="../preview-link.js"></script>
 <script src="../demo-data.js"></script>
 <script src="./vendor/react.js"></script>
 <script src="./demo-runtime.js"></script>
