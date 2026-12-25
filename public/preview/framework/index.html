@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f8f5f1">
 <title>栖 Roost · 控制台</title>
+<link rel="icon" type="image/svg+xml" href="./favicon.svg">
+<link rel="alternate icon" href="./favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="./icon-512.png">
 <!-- 主题脚本必须外置：CSP 的 script-src 'self' 会拦掉内联脚本 -->
 <script src="./theme-boot.js"></script>
 <!-- 主题变量唯一真相源：面板与插件页共用；必须在 style.css 之前 -->
@@ -20,7 +25,7 @@
     </svg>
   </button>
   <div class="brand" title="栖 Roost">
-    <span class="logo" aria-hidden="true">栖</span>
+    <img class="logo" src="./roost.svg" alt="" width="34" height="34">
     <div>
       <div class="title">栖<span class="brand-en">Roost</span></div>
       <div class="sub" id="botName">未连接</div>
@@ -664,7 +669,7 @@
   <section id="tab-about" class="panel">
     <div class="box">
       <div class="about-hero">
-        <span class="logo about-logo" aria-hidden="true">栖</span>
+        <img class="logo about-logo" src="./roost.svg" alt="" width="52" height="52">
         <div>
           <div class="about-name">栖 Roost</div>
           <div class="hint">零依赖的 QQ 官方机器人框架</div>
@@ -1485,6 +1490,7 @@ curl 'https://bot.q.qq.com/cgi-bin/v2/info/list_bots' \
             <div class="chat-tabs" role="tablist">
               <button type="button" class="btn small chat-kind active" data-kind="group">群聊</button>
               <button type="button" class="btn small chat-kind" data-kind="c2c">私聊</button>
+              <button type="button" class="btn small" id="chatMockNew" hidden title="建一个模拟 QQ 会话，走完整消息与宿主链路">＋ 测试会话</button>
             </div>
             <input id="chatSearch" class="chat-search" placeholder="搜索群名 / 群号 / 昵称" aria-label="搜索会话">
           </div>
@@ -1610,6 +1616,26 @@ curl 'https://bot.q.qq.com/cgi-bin/v2/info/list_bots' \
     <dialog id="chatRawDlg" class="chat-raw-dlg">
       <div class="box-hd"><h3>原始消息</h3><button type="button" class="btn small" id="chatRawClose">关闭</button></div>
       <pre id="chatRawText"></pre>
+    </dialog>
+    <!-- 测试会话弹窗：仅 mock 模式可用，模拟真实 QQ 会话走完整入站/宿主链路 -->
+    <dialog id="chatMockDlg" class="chat-raw-dlg">
+      <div class="box-hd"><h3>新建测试会话</h3><button type="button" class="btn small" id="chatMockClose">关闭</button></div>
+      <p class="hint" style="margin:10px 0">仅测试模式可用。建好后在这个会话里发消息等于模拟 QQ 用户发言，会走真实的命令 / 插件 / AI 宿主链路，机器人回复也进账本；不会碰真实 QQ 会话。</p>
+      <div class="form-row" style="margin-bottom:8px">
+        <label>类型
+          <select id="chatMockKind">
+            <option value="group">测试群聊（roost-social）</option>
+            <option value="c2c">测试私聊（roost-private）</option>
+          </select>
+        </label>
+      </div>
+      <div class="form-row" style="margin-bottom:8px">
+        <label>名称 <input id="chatMockName" class="mini-input" placeholder="留空自动生成" /></label>
+      </div>
+      <div class="form-row" style="margin-bottom:10px">
+        <label>模拟 ID <input id="chatMockId" class="mini-input" placeholder="留空自动分配，如 test-group-1" /></label>
+      </div>
+      <div class="chat-actions"><button type="button" class="btn small primary" id="chatMockCreate">创建并打开</button></div>
     </dialog>
     <!-- 图片放大预览：点气泡里的图打开，支持缩放/下载 -->
     <dialog id="chatLightbox" class="chat-lightbox">
@@ -2555,7 +2581,7 @@ curl 'https://bot.q.qq.com/cgi-bin/v2/info/list_bots' \
 <script src="./vendor/qrcode.js"></script>
   <script src="../demo-data.js"></script>
   <script src="./demo-mock.js"></script>
-<script src="./app.js"></script>
+<script type="module" src="./app.js"></script>
 
 <!-- 右键菜单必须挂 body 下：#tab-chat 的 transform 会创建包含块，
      让 position:fixed 相对它定位，菜单会偏移整块面板的位置 -->

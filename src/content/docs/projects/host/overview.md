@@ -8,7 +8,7 @@ title: "dsh-roost"
 
 > 给 QQ 机器人接上 DSH 的全部能力：工具、记忆、上下文压缩、主动搭话。
 
-[![npm version](https://img.shields.io/npm/v/dsh-roost?color=6c5ce7)](https://www.npmjs.com/package/dsh-roost) [![npm downloads](https://img.shields.io/npm/dm/dsh-roost?color=4b6fff)](https://www.npmjs.com/package/dsh-roost) [![CI](https://github.com/roost-qq/dsh-roost/actions/workflows/ci.yml/badge.svg)](https://github.com/roost-qq/dsh-roost/actions/workflows/ci.yml) [![GitHub stars](https://img.shields.io/github/stars/roost-qq/dsh-roost?color=eab308)](https://github.com/roost-qq/dsh-roost) [![DSH plugin](https://img.shields.io/badge/dsh--plugin-✅-green)](https://github.com/topics/dsh-plugin) [![Node](https://img.shields.io/badge/node-%3E%3D22-brightgreen.svg)](#) [![License](https://img.shields.io/badge/license-AGPL--3.0--only-blue.svg)](LICENSE)
+[![npm version](https://img.shields.io/npm/v/dsh-roost?color=6c5ce7)](https://www.npmjs.com/package/dsh-roost) [![npm downloads](https://img.shields.io/npm/dm/dsh-roost?color=4b6fff)](https://www.npmjs.com/package/dsh-roost) [![CI](https://github.com/roost-qq/dsh-roost/actions/workflows/ci.yml/badge.svg)](https://github.com/roost-qq/dsh-roost/actions/workflows/ci.yml) [![GitHub stars](https://img.shields.io/github/stars/roost-qq/dsh-roost?color=eab308)](https://github.com/roost-qq/dsh-roost) [![DSH plugin](https://img.shields.io/badge/dsh--plugin-✅-green)](https://github.com/topics/dsh-plugin) [![Node](https://img.shields.io/badge/node-%3E%3D22-brightgreen.svg)](package.json) [![License](https://img.shields.io/badge/license-AGPL--3.0--only-blue.svg)](LICENSE)
 
 **零依赖，装在 DSH 里**：权限、记忆、人格、扩展、排期都在侧栏面板里点着配。
 
@@ -22,7 +22,7 @@ title: "dsh-roost"
 
 [查看宿主面板实时预览（真实前端）](/preview/host/)
 
-> **侧栏「概览」页**：最上面是接入进度与一键启动，接着是六格状态（托管会话 / 今日 Token / 排队并发 / 缓存命中 / 最近一轮 / 工具挂载）、近 7 天用量、8 周活跃度、Token 构成与耗时拆分、会话卡片与筛选，最后是快捷、端口与最近动态。所有用量只统计 dsh-roost 自己创建的会话。换图要求见 [docs/images/README.md](https://github.com/roost-qq/dsh-roost/blob/main/docs/images/README.md)。
+> **侧栏「概览」页**：最上面是接入进度与一键启动，接着是八格状态（托管会话 / 今日 Token / 今日花费 / 排队并发 / 缓存命中 / 她现在 / 最近一轮 / 工具挂载）、**7/30/90 天用量趋势**（一次拉 90 天、本地切换范围）、8 周活跃度、Token 构成（含缓存命中率条）与耗时拆分、**来源构成 / 模型构成**、会话卡片与筛选，最后是快捷、端口与最近动态；用量图配可读屏/复制的 `<details>` 数据表回退，旧账本只有已定价模型时明确提示「旧账本只含已定价模型」。所有用量只统计 dsh-roost 自己创建的会话。换图要求见 [docs/images/README.md](https://github.com/roost-qq/dsh-roost/blob/main/docs/images/README.md)。
 
 ---
 
@@ -67,8 +67,10 @@ QQ ⇄ Roost 框架 ⇄ 外接协议事件流 / RPC ⇄ dsh-roost ⇄ DSH 会话
 | 🗨️ 一个 QQ 会话 = 一个 DSH 会话 | 映射存盘，断线重连、重启之后会话不丢                                                                                        |
 | 🧭 首次启动向导              | 新装和升级都要走一遍；四步引导 + 一键直连，密钥和端口自动生成，直连自测通过才算完成                                                       |
 | 🔐 逐条权限判定                | 每一句都告诉 AI「谁在说、什么档位」，并按档位收本地工具                                                                             |
-| 🗂️ 工具定义折叠（默认关）          | 开启后只常驻 7 个核心工具 + `load_tools`，其余宿主工具按组延迟加载（最多 3 组 / 3 轮 / 5 分钟），权限收窄照常生效；见 [使用手册 · 工具定义折叠](/projects/host/user-manual/) |
+| 🛡️ 敏感操作授权中继（U61 · P1）    | 扩展群管与面板群管高危操作需主人私聊一次性票据（5 分钟、内存、只发主人 c2c、单次兑换、结算前复核配置/主人）；面板 `/approvals` 只读摘要与结算先到先赢；旧 `confirm:true` 过渡兼容；见 [使用手册 · 敏感操作授权中继](/projects/host/user-manual/) |
+| 🗂️ 工具定义折叠（默认关）          | 开启后只常驻 8 个工具（7 个核心 + `roost_task`，后者仅后台任务委派开关打开时注册）+ `load_tools`，其余宿主工具按组延迟加载（最多 3 组 / 3 轮 / 5 分钟），权限收窄照常生效；见 [使用手册 · 工具定义折叠](/projects/host/user-manual/) |
 | ⚙️ 后台任务委派（默认开）            | 多步 / 本机任务交给后台子会话执行，主会话只聊天、派活与验收；强制委派时主会话不放本机工具，完成主动回报。需较新 DSH 提供 `ctx.subagents`，不支持则自动降级为本机处理并提示一次；仅主人私聊默认可用。见 [使用手册 · 后台任务与子智能体](/projects/host/user-manual/) |
+| 🧵 DSH 后台作业镜像（默认关）        | `background.dshJobs` 默认 `false`：开启后仅把 DSH `ctx.jobs` 的终态（`settled`）镜像进 `background/dsh-jobs.json` 并在面板「后台任务」卡只读展示，仅 owner 私聊发一次 c2c 回执；`cordis.patch.yml` 的 roost 私聊/群聊 preset 已挂 `tool-jobs`（`quiet`，改后须重启 DSH，`dshJobs:false` 不停工具面）。见 [使用手册 · DSH 后台作业镜像](/projects/host/user-manual/) |
 | 🧠 三层记忆                  | 跨群 / 本群事实 + 日记（三级衰减 + 关键词 / 向量检索）+ 知识图谱                                                                   |
 | 🧩 混合式整理（默认开）          | 对话中按需整理 + 夜间摘要/图谱/自述：`memory_review` 工具（仅主人）与 15 分钟后台补漏共享每日 12 批预算，凌晨巩固只做摘要/压缩/自述/链接/向量/保留；记忆页「混合式整理」卡可调开关/上限并手动「现在整理一次」；`memory.review.enabled=false` 回到旧版；见 [使用手册 · 混合式整理](/projects/host/user-manual/) |
 | 🛠️ 记忆工具                 | `memory_search` / `memory_note`，让模型主动翻旧账                                                                  |
@@ -77,12 +79,16 @@ QQ ⇄ Roost 框架 ⇄ 外接协议事件流 / RPC ⇄ dsh-roost ⇄ DSH 会话
 | 🌅 觉醒                    | 约定 / 想你 / 随性三类机会打分，到点「问她要不要说」，不是硬发                                                                        |
 | 💬 对话收尾                  | 记一句「收在哪 / 下次怎么接」，不发言、不动记忆；刚说完晚安 90 分钟内不重复冒出                                                               |
 | 🗣️ 发言走工具                | `qq_send` / `qq_close` 由模型自己调，**调几次就是几条独立消息**，不是一段文本被动切段                                                  |
+| 🧹 出站近似去重（默认关）           | 同一目标短时间内几乎一样的话只留第一条（开启后默认阈值 0.45、最近 3 条 / 10 分钟窗）；短句、URL/代码、媒体/卡片、模型标记、引用、否定/数字改口一律放行，被拦不入已发记录；旧 `chat.dupSimilarity` 自动迁移；见 [使用手册 · 出站近似去重](/projects/host/user-manual/) |
 | 📎 能发文件                  | `qq_send_file`，可选路径白名单；发之前先问对面支不支持，一轮一个、200MB 上限、超 5MB 自动分片                                               |
+| ↩️ 撤回                    | `qq_retract` 撤她自己刚发的消息（默认最近一条，也可撤倒数第 2–5 条）；主人还能让她撤别人的消息（`qq_retract_other`）；都受官方 2 分钟限制，撤别人的还要求机器人是管理员且对方不是群主/管理员 |
 | 📣 能 @ 人                 | `at` 参数；`[昵称 (openid)]` 由宿主拼，模型不碰 id 语法，降级时会告诉它为什么                                                        |
-| 🛡️ 群管                   | 群信息 / 成员名单 / 禁言状态谁都能问；禁言、撤回普通成员、全员禁言、黑名单与入群审批仅主人（踢人在面板）。目标可填昵称或 @，重名会让你澄清；全员禁言按「读基线 → 写 → 回读」三态回报 |
+| 🗨️ 引用回复                  | 回复时挂上「回复某某」的引用块；默认开、概率 40%，每轮命中只给第一条消息挂，引用目标是正在回的那条消息本身 |
+| 🛡️ 群管                   | 群信息 / 成员名单 / 禁言状态谁都能问；禁言、撤回普通成员、全员禁言、黑名单与入群审批仅主人（踢人在面板）。目标可填昵称或 @，重名会让你澄清；全员禁言按「读基线 → 写 → 回读」三态回报。可选**群管工具聚合**（`chat.groupTools.aggregate`，默认关）：开启后旧 8 名收为 `qq_group`（只读）+ `qq_group_admin`（主人写），能力页默认档位/危险名单自动迁移，见 [使用手册 · 群管工具聚合](/projects/host/user-manual/) |
 | 📝 频道发帖                  | `qq_post_thread`：往频道的一个**论坛版块**里发一篇有标题的帖子（不是发消息），每天几篇、窗口内随机；日记换日可设 00:00–06:00，跨零点窗口下凌晨仍算前一天；发出去要过审核，面板分「已提交 / 已上线 / 没看到」三态；只有主人能在面板里指定版块，模型改不了目标 |
+| 🗂️ 官方图文卡片               | 模型写 `<<card: 标题\|描述\|https://链接\|https://图片>>` 发出带封面、标题和跳转的卡片（`msg_type=8`）；四项必填、链接与封面必须 https，一轮最多一张；扩展也可经 `/v1/send { card }` 发同一张卡片 |
 | 🗜️ 上下文压缩                | 日常由引擎在约 30% 占用时把最旧那段换成摘要、同会话续聊；需要整段重开时用面板「现在就压一次」（开新会话 + 摘要开场，旧会话保留）。压缩前的缓存命中率记进面板 |
-| 📱 侧栏面板                  | 七个一级分组：概览 / 人设 / 表达 / 群与频道 / 能力 / 扩展 / 系统，都在 DSH 里点着配；菜单显隐与顺序（含扩展页）、强调色、卡片背景（颜色 / 透明度）、扩展页跟随主题、动效在「概览 → 个性化」；接入与账号迁移从按钮打开整页      |
+| 📱 侧栏面板                  | 七个一级分组：概览 / 人设 / 表达 / 群与频道 / 能力 / 扩展 / 系统，都在 DSH 里点着配；菜单显隐与顺序（含扩展页）、强调色、卡片背景（颜色 / 透明度）、扩展页跟随主题、动效在「概览 → 个性化」；强调色/卡片背景/动效即时预览 + 应用/取消（扩展页主题应用后生效，切页丢弃未应用草稿）；接入与账号迁移从按钮打开整页；扩展 → 指令管理在框架支持时只读展示框架插件命令（来源 / 名称 / 说明 / 权限，不可编辑），旧框架自动不显示该区 |
 | 🧬 人格四段式                 | 性格 / 开场白 / 说话示例 / 世界书；世界书命中才注入，聊几十轮人设也不被冲淡                                                                |
 | 📖 梗库与回复体检              | 全局梗库命中才注入、换人格不丢，模型可按需查（支持拼音首字母）；回复体检标出模板句式与套话位置，只提示不改写                                                              |
 | 🔄 人格库一键更新               | 独立仓库 [dsh-roost-personas](https://github.com/roost-qq/dsh-roost-personas) 推个 commit，面板点一下就拿到，不用发版；只覆盖没改过的 |
@@ -90,10 +96,18 @@ QQ ⇄ Roost 框架 ⇄ 外接协议事件流 / RPC ⇄ dsh-roost ⇄ DSH 会话
 | 🧩 扩展 + 可调设置             | 扩展是标准 MCP server；在 `plugin.json` 声明字段后，面板直接按声明画表单，值宿主代存、密钥单独存且不回显，改完重启生效；inprocess 扩展还能每轮拿到本轮用户文本、用宿主向量与自己的数据目录；市场支持一键更新全部可更新项；想自己写见 [docs/写一个扩展.md](/projects/host/writing-an-extension/)（面板里也能一键复制全文、复制给 DSH 让它写） |
 | 🎭 双人格 preset            | 私聊 `roost-private` / 群聊 `roost-social` 各一套提示词                                                             |
 | 🖼️ 图库                    | 图丢进目录就能用，文件名或侧车 `.tags` 当标签，子目录即分类；每张图一个序号 + 描述，她按序号发图、自己存图、自己整理，加图不冲提示词缓存                     |
-| 🔊 语音合成（选装，默认关）          | 十二种声音来源，不配就完全静默，配好后模型用 `<voice>要念的内容</voice>` 发语音条                              |
+| 🔊 语音合成（选装，默认关）          | 十二种声音来源（豆包/火山支持自定义复刻音色），不配就完全静默，配好后模型用 `<voice>要念的内容</voice>` 发语音条                              |
+| 🧪 发送前审核（默认开）              | 外发消息前过一次模型：`proofread` 只改错字 / `tone` 调语气（默认）/ `rewrite` 改结构；四个场景可分别开关；审核页可查看最近 50 条记录、放行被拦原文；见 [使用手册 · 发送前审核](/projects/host/user-manual/) |
+| 🫧 按群自动整理                    | 群印象按群存「气氛 / 常聊什么 / 印象」，逐群设置自动整理（跟随全局 / 开启 / 关闭）；清空只清该群三栏、不动记忆本体；见 [使用手册 · 特性逐条说明](/projects/host/user-manual/) |
 | 🔑 账号迁移                  | 把 QQ号 / 群号和 openid 对上，换 AppID 后旧记忆照样读得到；绑定完全自愿、非必需                                                        |
 
-26 条特性的完整说明、配置全文、十二种声音来源的字段、表情包侧车语法、账号改写备份路径、面板明细等，全部在 **[使用手册](/projects/host/user-manual/)**（[特性逐条说明](/projects/host/user-manual/)）。
+36 条特性的完整说明、配置全文、十二种声音来源的字段、表情包侧车语法、账号改写备份路径、面板明细等，全部在 **[使用手册](/projects/host/user-manual/)**（[特性逐条说明](/projects/host/user-manual/)）。
+
+### 扩展资源作用域
+
+扩展（含 inprocess 脚本）由宿主按实例维护一份**资源作用域**：脚本用受控 `api.timer` 起的计时器、带 `http` 权限的 `api.http.fetch` 请求，以及登记的订阅，会在扩展**停用 / 卸载 / 重载 / 宿主 teardown** 时统一释放；重载先建新代再停旧代，旧代释放不影响新代。开关与参数在 `config.extensions.resourceScope`（默认开启；`enabled:false` 一键退回旧行为，不建作用域、不挂 `api.timer`）。配置表与边界见 [使用手册](/projects/host/user-manual/)。
+
+> 边界：这只是**资源回收 + 显式 API**，不是安全沙箱——inprocess 仍与宿主同进程，能直接 `import('node:fs')` / 用全局计时器；真隔离仍走 worker 形态。
 
 ---
 
@@ -149,6 +163,7 @@ dsh plugin --profile web add dsh-roost
 | **绑定 QQ 号完全自愿** | QQ 官方接口不提供 QQ号 / 群号，本项目不会获取、推算或抓取；号码只来自本人主动提供。不绑定不影响任何功能，昵称候选只提示不自动绑。详见 [手册 · 账号迁移](/projects/host/user-manual/)。                                           |
 | **语音会发文本给谁**    | 本地 `sherpa` 完全离线；微软 `edge` 会把要念的文本发到微软服务器；OpenAI 兼容 / 小米 MiMo 发给你自己填的上游。不配 TTS 就完全静默。                                                                        |
 | **密钥**          | `server.token` 是固定服务（`/v1` 控制面、TTS）的共享密钥；`roostHost.token` 是外接协议的 bearer 凭证，两者都别贴进 issue 或截图。                                              |
+| **敏感操作授权中继（U61 · P1）** | 扩展群管与面板群管高危操作走「主人私聊一次性票据」：默认 5 分钟、只在内存、只发主人 c2c（按钮 + 文本「确认/取消」）、只认主人私聊、参数摘要绑定、单次兑换，结算前现读配置与主人复核；面板 `GET /approvals` 只读脱敏摘要 + `POST /approvals/resolve` 先到先赢。配置在 `security.approval`（`enabled` / `ttlMs` / `maxPendingPerChat` / `maxPendingGlobal` / `viaPanel` / `legacyConfirmFlags`，默认开）；旧 `confirm:true` 过渡兼容见 [使用手册 · 敏感操作授权中继](/projects/host/user-manual/)。 |
 
 ---
 
@@ -160,7 +175,7 @@ dsh plugin --profile web add dsh-roost
 | [接入说明](/projects/host/getting-started/)                                                    | 接入链路与排障（旧版 `/inbound` 契约已废弃，见文首说明）                    |
 | [自驱引擎](/projects/host/autotelic-engine/)                                                   | v1.4.5 起成链：目的引擎默认开、自驱子项默认关；面板入口、配置段、账本     |
 | [聊天内切人格指令](/projects/host/persona-switching/)                                         | `persona.command`，默认关                       |
-| [参与贡献](https://github.com/roost-qq/dsh-roost/blob/main/CONTRIBUTING.md) | 本地跑起来、PR 前五步检查、代码约定                                   |
+| [参与贡献](https://github.com/roost-qq/dsh-roost/blob/main/CONTRIBUTING.md) | 本地跑起来、PR 前检查、代码约定                                   |
 
 设计方案、调研、与其它项目的对照、阶段进度与交接记录**不入库**，归档在开发机 `D:\WorkBuddy\_archive\` 下，需要时查 git 历史。
 
@@ -198,7 +213,7 @@ dsh plugin --profile web add dsh-roost
 
 <summary>表情包发出去为什么不是收藏表情</summary>
 
-是**普通图片消息**，对方收到的是图，不会进他的「表情」收藏夹——协议层的限制，插件改不了。另外超过 20MB 会被降级成**文件**发送。详见 [手册 · 表情包](/projects/host/user-manual/)。
+是**普通图片消息**，对方收到的是图，不会进他的「表情」收藏夹——协议层的限制，插件改不了。另外超过 20MB 会被降级成**文件**发送。详见 [手册 · 表情包与图库](/projects/host/user-manual/)。
 
 </details>
 
@@ -238,7 +253,7 @@ dsh plugin --profile web add dsh-roost
 
 ## 参与贡献
 
-欢迎提 issue、改文档、修 bug。本地怎么跑、PR 前要过哪五步检查、代码约定，都写在 **[CONTRIBUTING.md](https://github.com/roost-qq/dsh-roost/blob/main/CONTRIBUTING.md)**。
+欢迎提 issue、改文档、修 bug。本地怎么跑、PR 前要过哪些检查、代码约定，都写在 **[CONTRIBUTING.md](https://github.com/roost-qq/dsh-roost/blob/main/CONTRIBUTING.md)**。
 
 ### 源码结构与 TypeScript
 
@@ -302,7 +317,7 @@ QQ 侧依托自家的 [栖 Roost](https://github.com/roost-qq/qq-bot-roost)，�
 - 面板的配置正文仍是 JSON 直编辑（不是逐字段表单），代价是要看得懂结构——所以配了分节说明；「权限」页那批（档位、功能开关、次数限制、分群例外）已经是可点的
 - **模型服务挂了插件救不了**：网关整体挂掉时只能等它自己恢复
 - 表情包发出去是**普通图片消息**，不是 QQ 收藏表情（协议层限制）
-- **排队只存内存**：进程重启时正在排的那条会丢；面板暂时看不到队列长度（`stats()` 已备好）
+- **排队只存内存**：进程重启时正在排的那条会丢
 - **巩固不进队列**：`memory.consolidateChat` 配成私聊 openid 时，撞上正在跑的一轮仍会失败（次日补跑）
 
 ---
@@ -333,7 +348,7 @@ QQ 侧依托自家的 [栖 Roost](https://github.com/roost-qq/qq-bot-roost)，�
 
 ### 表情包
 
-见 [使用手册 · 表情包](/projects/host/user-manual/)。
+见 [使用手册 · 表情包与图库](/projects/host/user-manual/)。
 
 ### 目录结构
 

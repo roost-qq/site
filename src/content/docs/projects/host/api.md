@@ -7,7 +7,7 @@ title: "dsh-roost 扩展 API"
 > 本文件由 `scripts/build-ext-docs.mjs` **从源码生成**，不要手改。
 > 改端点 / scope / 清单字段后跑 `node scripts/build-ext-docs.mjs`，CI 用 `--check` 校验。
 >
-> 对应版本：`1.4.13`
+> 对应版本：`1.5.0`
 
 ## 1. 扩展是什么
 
@@ -97,26 +97,6 @@ title: "dsh-roost 扩展 API"
 **生效方式**：配置在进程启动时读一次。面板保存后会尝试重建连接；当前受管块是静态挂载的实例，
 `mcpManager` 治理不到它，所以通常要**重启 DSH**。扩展机制迁到 `mcpManager.register()` 之后会自动变成热生效。
 
-### 3.2 扩展数据目录（`runtime.json`）
-
-扩展自己的数据目录是 `<dataDir>/extension-data/<id>/`（见 `GET /v1/ext.data.path`），更新/卸载扩展都不会动它。
-如果扩展自己安装并管理了运行时（如 Python 环境、引擎源码、模型权重），可以在这个目录下写一份
-`runtime.json`（UTF-8 JSON，**扩展自己维护，宿主只读、不写、不删**），宿主「功能包」页会把它只读列在「扩展运行时」区块：
-
-```json
-{
-  "label": "翻唱引擎（Python / Applio / 模型）",
-  "dir": "<dataDir>/extension-data/<id>/env",
-  "components": ["Python 3.12 环境", "Applio 源码", "预训练文件"],
-  "sizeBytes": 8589934592,
-  "updatedAt": 1797688000000
-}
-```
-
-- `label`（字符串，空则回退为扩展 id）、`dir`（目录绝对路径，截断 1024 字符）、`components`（字符串数组，单条 ≤120 字、最多 30 条）必填；`sizeBytes`（非负有限数）、`updatedAt` 可选。
-- 目录名（扩展 id）必须匹配 `^[a-z][a-z0-9-]{1,31}$`；文件缺失 / 不是 JSON / 字段类型不对时宿主直接跳过该扩展，不影响其它运行时。
-- 宿主只判断 `dir` 是否存在（不递归统计大小）；装、卸、修复仍由扩展自己负责，面板只展示。
-
 ## 4. 认证
 
 - 每个扩展一个 Bearer 令牌，明文只在 `<dataDir>/secrets/<id>.json`（0600，不进备份包）；
@@ -171,11 +151,11 @@ title: "dsh-roost 扩展 API"
 | GET | `/v1/ext-ui/actions` | `state:read` | ✅ 可用 | 取走面板上点过的按钮动作（读即消费，只返回本扩展的） |
 | GET | `/v1/ext.data.path` | `state:read` | ✅ 可用 | 拿到**你自己**的数据目录绝对路径（`<dataDir>/extension-data/<id>/`，首次调用会建出来）和共享依赖目录 `depsDir`。市场更新扩展不会动这个目录，备份会带上它 |
 | POST | `/v1/ext.data.read` | `state:read` | ✅ 可用 | 读自己数据目录里的一个文件（`{ path }`，相对路径）；超过 512KB 截断并标 `truncated` |
-| POST | `/v1/ext.data.write` | `state:write` | ✅ 可用 | 写自己数据目录里的一个文件（`{ path, text }` 或 `{ path, base64 }`）；后缀限数据类（json/md/txt/sqlite 等）、单文件 ≤512KB（受 `/v1` 的 1MB 请求体上限约束，大文件请用 `ext.data.path` 拿到的路径自己写）、原子替换 |
+| POST | `/v1/ext.data.write` | `state:write` | ✅ 可用 | 写自己数据目录里的一个文件（`{ path, text }` 或 `{ path, base64 }`）；后缀限数据类（json/md/txt/sqlite 等）、单文件 ≤512KB（`DATA_MAX_BYTES` 自身限制；同时受 `/v1` 的 2 MB 请求体上限约束，大文件请用 `ext.data.path` 拿到的路径自己写）、原子替换 |
 | GET | `/v1/group/info` | `state:read` | ✅ 可用 | 群基本信息（人数、管理员、机器人权限）：`?groupId=` |
-| POST | `/v1/group/kick` | `group:write` | ✅ 可用 | 移出群成员：`{ groupId, targets:[openid], addToBlacklist?, confirm:true }`；主人自己在本地就被挡住 |
-| POST | `/v1/group/mute` | `group:write` | ✅ 可用 | 禁言：`{ groupId, targets:[openid], seconds, confirm:true }`；`seconds:0` 是解除 |
-| POST | `/v1/history` | `history:read（scopeRequired:false 时 memory:read 也可）` | ✅ 可用 | 只读历史消息（账本原文）：`{ op: recent / chats / search / around, chatId?, limit?, cursor?, from?, to?, q?, uid?, messageId?, include?, before?, after? }`。要 `history:read`（`config.extensions.history.scopeRequired=false` 时 `memory:read` 也行）；跨会话默认关、别人的私聊永不开放；附件只给类型与描述（不含 base64、不含本地路径）。失败一律非 200 并带 `reason`：`history_disabled` / `scope_denied` / `cross_chat_denied` / `no_chat` / `not_found` / `retention_expired` / `query_failed` |
+| POST | `/v1/group/kick` | `group:write` | ✅ 可用 | 移出群成员：`{ groupId, targets:[openid], addToBlacklist?, confirm?, approvalId? }`；主人自己在本地就被挡住。U61 票据流程同 `/v1/group/mute`（202 pending + `approvalId`，批准后重试兑换一次；拒绝/过期/参数不符失败关闭） |
+| POST | `/v1/group/mute` | `group:write` | ✅ 可用 | 禁言：`{ groupId, targets:[openid], seconds, confirm?, approvalId? }`；`seconds:0` 是解除。U61 起 `confirm:true` 不再直接执行：宿主发主人私聊票据并回 202 `{ ok:false, pending:true, approvalId, op }`，主人批准后带 `approvalId` 重试兑换一次（`security.approval.legacyConfirmFlags=false` 时只认 `approvalId`；`enabled=false` 退回旧 `confirm:true` 行为） |
+| POST | `/v1/history` | `history:read（scopeRequired:false 时 memory:read 也可）` | ✅ 可用 | 只读历史消息（账本原文）：`{ op: recent / chats / search / around, chatId?, limit?, cursor?, from?, to?, q?, uid?, messageId?, include?, before?, after? }`。要 `history:read`（`config.extensions.history.scopeRequired=false` 时 `memory:read` 也行）；跨会话默认关、别人的私聊永不开放；附件只给类型与描述（不含 base64、不含本地路径）。`limit` 默认 100，上限 `maxLimit`（配置项 `extensions.history.maxLimit`，默认 500，夹在 1–2000）；响应仅在实际触发上限时带 `clampedTo`（值=`maxLimit`）：`recent` / `search` / `chats` 是 `limit > maxLimit` 时带，`around` 是总窗口（中心+前+后）超 `maxLimit` 时带，不再因无关的 `limit` 误报；`around` 的 `before` / `after` 默认 20、单侧夹 0–200，总行数超 `maxLimit` 时保中心按比例重分配前后（余量先补后、再补前），单侧超过 200 被静默夹掉时不带 `clampedTo`（例 `before=999, after=0, maxLimit=500` → 实际 `before=200`、无 `clampedTo`）。失败一律非 200 并带 `reason`：`history_disabled` / `scope_denied` / `cross_chat_denied` / `no_chat` / `not_found` / `retention_expired` / `query_failed` |
 | GET | `/v1/journal` | `memory:read` | ✅ 可用 | 她的日记：`?chatId=&q=&limit=&digests=1`；有 `q` 走全文检索，否则给最近的。正文按 500 字截断 |
 | POST | `/v1/llm.text` | `agent:write` | ✅ 可用 | 纯文本单轮生成：`{ prompt, system?, maxTokens?, temperature?, sel? }` → `{ text, model, ms }`。不挂工具、不走附件服务、单轮；`prompt` ≤2000 字、`system` ≤1000 字、`maxTokens` 夹 16..400（默认 120）、`temperature` 夹 0..1（默认 0.7）；scope 复用 `agent:write`（同样是让模型跑一次、消耗额度） |
 | POST | `/v1/llm.vision` | `agent:write` | ✅ 可用 | 把 1–4 张 base64 图 + 一段提示词交给当前模型，换回一段文字（图要先经附件服务登记，所以只能在宿主做） |
@@ -217,8 +197,7 @@ title: "dsh-roost 扩展 API"
 | GET | `/v1/usage` | `state:read` | ✅ 可用 | 模型用量与花费，`?days=`（1–90，默认 7） |
 | GET | `/v1/whoami` | （任意有效令牌） | ✅ 可用 | 回显令牌身份（不含 hash / 明文） |
 
-> 未接线的 0 条端点已预留路由与鉴权（scope 校验、限频、幂等都在生效），
-> 只差业务实现。第三方可以先按此契约开发，但**不要**把它们当成已可用能力。
+> 当前没有未接线的端点。第三方可以按此契约开发。
 
 ### 幂等与限频
 
@@ -250,7 +229,7 @@ title: "dsh-roost 扩展 API"
 | 401 `unauthorized` | 令牌无效、已吊销，或扩展的 `secrets/<id>.json` 缺失（宿主已记 `ext.auth_failed`） |
 | 403 `forbidden` | scope 不足（每条端点要的 scope 见端点表）。2026-11-14 起已取消「扩展令牌一律不许调某些端点」的硬隔离，改由清单声明 + 安装时分级告知 |
 | 404 `not_found` | 没有这个 `/v1` 端点 |
-| 413 `request_too_large` | 请求体超过 1 MB |
+| 413 `request_too_large` | 请求体超过 2 MB |
 | 429 `rate_limited` | 每客户端每分钟 120 次（响应带 `retry-after`） |
 | 501 `not_implemented` | 该端点业务尚未接线（见第 6 节「状态」列；**当前 0 条**，收到这个码说明是新加的占位还没实现） |
 

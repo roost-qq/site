@@ -28,15 +28,15 @@ openid 翻译成 QQ 号、把不支持的动作逐个拒绝、把消息压成 CQ
 `ws` 是**可选依赖**，和 OneBot 兼容层共用同一份按需安装机制
 （`src/ext-deps.js`，白名单校验，装到 `data/deps/ext/`；与 OneBot 兼容层共用同一份）。
 Node 22 内置的 `WebSocket` 是客户端，服务端要 `ws`，所以只有启用外接功能的
-机器才需要点一次「一键安装」。**没装时整个出口不监听**（HTTP/SSE 也在同一个
-`http.Server` 上，不单独降级）：宿主程序用 WS 主通道，悄悄降级成只有 HTTP
-会让它连上却收不到事件，不如明确报 `missing-deps`。
+机器才需要点一次「一键安装」。**没装时 HTTP RPC 与 SSE 照常监听**，仅 WS 通道不可用：
+服务状态仍为 `running`，并附带 `error` 说明「WS 通道未启用（仅 HTTP + SSE）…」；对 `/`
+的 WebSocket upgrade 会明确回 `426 Upgrade Required` 并提示改用 `POST /rpc` + `GET /events`（SSE）。
+出口不会整体停摆——宿主程序用 WS 主通道时能看到明确原因，而不是以为端口没开。
 
 **为什么不写进 `package.json`**：用户从 GitHub/Gitee 的 tar 包升级，
 `src/updater.js` 只替换代码目录、不跑 npm install、也不带 `node_modules`。
 把 `ws` 写成静态依赖，老用户升级后代码一 import 就会让整只鸟起不来。
-这里一律动态加载：缺 `ws` 时 `state = 'missing-deps'`，**机器人本体和插件
-照常跑**，外接页提示「装一下就能用」。2026-11-12 确认按可选依赖走。
+这里一律动态加载：缺 `ws` 时**机器人本体和插件照常跑**，外接页提示「装一下就能用」并显示失败原因。2026-11-12 确认按可选依赖走。
 
 每只鸟一个端口，默认 `6800 + sha1(botId) % 100`（OneBot 是 6700–6799，不重叠）。
 Windows 打开 Hyper-V / WSL 时 6501–7100 常被整段列为系统保留端口，自动端口在
@@ -231,7 +231,8 @@ data: {"at":1731400000000}
 | | `system.capabilities` | read | 方法表 + scope 要求 |
 | 运行时 | `runtime.status` / `runtime.logs` | read | 状态、最近日志 |
 | | `gate.get` / `gate.set` | read / manage | 三级暂停闸 |
-| | `ledger.recent` | read | 消息账本 |
+| | `ledger.recent` / `ledger.search` / `ledger.around` | read | 消息账本、关键词检索、邻文（检索结果带 `media[].abs`） |
+| | `ledger.mediaPaths` | read | 账本图片的存放目录与留档开关状态 |
 | 官方 API | **`qq.call`** | read ~ manage | **按风险分级透传 `QQApi`** |
 | | `qq.methods` | read | 方法名 + 风险档 + 所需 scope + 是否禁用 |
 | 消息 | `msg.send` | message | 文本 / 富媒体发送（`clientMsgId` 进程内幂等，`requestId` 账本幂等） |
@@ -258,6 +259,7 @@ data: {"at":1731400000000}
 | | `plugin.enable/disable/reload` | manage | 启停重载 |
 | | `plugin.config.get` / `plugin.config.set` / `plugin.config.reset` | read / manage | 配置读写与恢复出厂 |
 | | `plugin.tool.list` / **`plugin.tool.call`** | read / manage | 跨插件工具（按名字调） |
+| | `commands.list` | read | 命令表只读快照（内核 / 插件 / 外接命令），可选 `includeHidden` |
 | | **`tool.<工具名>`** | message / manage | 插件注册的工具投影成**一等方法**，见下 |
 | | `plugin.data.*` / `plugin.groups.*` | read ~ manage | 插件存档、按群开关 |
 | | `plugin.market` / `plugin.versions` / `plugin.updates` | read | 市场、本地版本、可更新 |
@@ -292,8 +294,10 @@ data: {"at":1731400000000}
 
 **拒绝名单**（返回 `FORBIDDEN`，不因为「反射得到」就放行）：
 
-- `internal:true` 的三个素材端点 `prepareMediaImage` / `completeMediaImage` /
-  `deleteMediaImage`——绕过本地预检会白耗 100 张配额，改用 `media.image.*`。
+- `internal:true` 的四个端点：三个素材端点 `prepareMediaImage` / `completeMediaImage` /
+  `deleteMediaImage`——绕过本地预检会白耗 100 张配额，改用 `media.image.*`；
+  以及全员禁言灰区 `setGroupMuteRule`——官方文档未声明可写，请走 `group.ban_all`
+  （读基线 → 写 → 回读复核）。
 - 路径型上传 `uploadLocalFile` / `uploadLocalFileSharded` /
   `uploadMarkdownImage`——宿主在另一台机器，传框架本机路径等于让它读任意文件，
   跨进程请走 `media.upload` / `media.markdownImage`。
@@ -339,7 +343,7 @@ data: {"at":1731400000000}
 | 限速 | 每秒 / 每分钟按 `kind:chatId` 记账 |
 | 主动额度 | 群/单聊默认 1000 条/天；子频道 20 条/天·子频道、私信 2 条/天·用户，用完报 `quota` |
 | 被动窗口 | 群 / 单聊 60 分钟 / 频道·私信 5 分钟，快过期自动降级为主动（有开关）；次数不本地设限，超限改发主动 |
-| 被动次数 | 群 5 次 / 单聊 4 次；频道官方未给次数上限，本地不拦 |
+| 被动次数 | 官方按群 / 单聊分别限次（群 5 次、开发者是群主 / 管理员 50 次；单聊 4 次），频道未给上限；框架不本地设限，超限自动改发主动 |
 | 审核 | `304023` 返回 `pending: true`，**不是失败** |
 | 投递账本 | 有 `requestId` 才入账，`delivery.get` 查的就是它 |
 | `dry` 演练 | 最顶层截住，连账本都不进 |
@@ -391,11 +395,27 @@ data: {"at":1731400000000}
 `listMediaImages()` 翻页确认 `image_id` 确实属于本机器人，才允许删非本进程
 上传的素材——素材库是机器人级共享的，别误删其它插件的图。
 
+### 账本里的图片（1.2.6-beta.2 起）
+
+账本开启图片留档（`config.set` 的 `ledger.saveImages`）后，入站与出站的图片落在
+`<data>/bots/<botId>/ledger-media/<yyyymmdd>/<内容哈希>.<ext>`，按内容去重、按日期分目录。
+每个账本行的 `media` 项形如 `{ t, file, w, h, size, abs }`：`file` 是相对上面那个根目录的路径，
+`abs` 是**加完根目录的绝对路径**，可直接喂给 `<<image:>>` 或 `media.send` 重发同一张图。
+越界路径（`../`、根目录外）**不给 `abs`**，只保留 `file`。
+
+`ledger.search` / `ledger.around` / `ledger.mediaPaths` 都返回 `mediaDir`：**留档关着时也有值**
+（目录位置固定，开关只决定下不下载），宿主据此在面板里告诉用户「图存哪儿」。
+
+**邻文也带图**（1.2.6-beta.3 起）：`ledger.around`、`ledger.context`、`ledger.timeline` 返回的条目
+同样带 `media`，且 `abs` 一并补齐。所以「搜到一条 → 看前后文 → 把那张图再发一次」是一段连续的
+动作，不需要看完上下文再回去搜一遍。没有图的条目**不带 `media` 字段**（不是空数组：邻文每轮都要
+拼进 prompt，空数组是白付的 token）。
+
 ### `config.set` 的边界
 
 只接受**运行时设置**的白名单键：`name`、`commandPrefix`、`owners`、
 `whitelist`、`rateLimit`、`dedupWindowSec`、`messageLog`、`groupManage`、
-`media`、`intents`。校验规则与面板「配置」页一致（布尔严格比类型、`owners` 逐项转
+`media`、`ledger`、`intents`。校验规则与面板「配置」页一致（布尔严格比类型、`owners` 逐项转
 字符串、`intents` 必须是 0 ~ 2147483647 的整数等），改完 `saveBotConfig` 落盘并同步 api 层钩子。
 
 `intents` 是给频道能力用的（至少开 `GUILDS(1<<0)` + `GUILD_MEMBERS(1<<1)` +
@@ -556,3 +576,14 @@ data: {"at":1731400000000}
   客户端不能靠上报参数放宽框架已有的限制。
 - 老框架不认这些字段：忽略即可，命令不生效但其余联动不受影响；
   老客户端不传 `commands` 时框架行为与之前完全一致。
+
+### 命令表只读快照：`commands.list`（1.2.8-beta.1 起）
+
+- 方法 `commands.list`，scope `read`，参数 `{ includeHidden?: boolean }`（默认 `false`）；非对象参数按空对象处理，无必填参数。
+- 返回 `{ ok: true, total, commands: [...] }`，每条含 `name` / `pluginId` / `plugin` / `source` / `desc` / `usage` / `pattern` / `section` / `admin` / `globalAdmin` / `ownerOnly` / `hidden` / `aliasOf`，**不暴露 `handler`**。
+- `source` 由 `pluginId` 派生：`__core` → `core`（内核命令），`ext:*` → `ext`（外接宿主 / 扩展命令），其余 → `plugin`（普通插件命令）。
+- `includeHidden` 为 `false` 时过滤 `hidden: true` 的条目（别名与隐藏命令）；为 `true` 时一并返回，别名条目通过 `aliasOf` 指向主名（无别名或历史条目为 `null`）。
+- 文本字段统一截断：`name` / `pattern` / `usage` / `aliasOf` ≤ 120，`desc` ≤ 160，`plugin` / `pluginId` / `section` ≤ 60；布尔字段严格取 `true`。
+- 结果按 `name` 升序固定排序；最多返回 500 条，超出时截断并附 `truncated: true`，`total` 仍为过滤后的总数。
+- 命令注册表未就绪时返回 `503 NOT_READY`（消息「命令注册表未就绪」）；纯只读，不需要写权限、无新审计。
+- dsh-roost 面板「指令管理」以 `{ includeHidden: true }` 调用本方法，只读展示框架命令（来源、别名与权限徽章），不可编辑。

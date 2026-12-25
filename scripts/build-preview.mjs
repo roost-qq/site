@@ -44,7 +44,8 @@ html = html.replace(/\s*·\s*倦飞之鸟，终有一栖/g, '');
 html = html.replace(/倦飞之鸟，终有一栖\s*·\s*/g, '');
 const inject = '  <script src="../demo-data.js"></script>\n  <script src="./demo-mock.js"></script>\n';
 if (!html.includes('src="./demo-mock.js"')) {
-  html = html.replace('<script src="./app.js"></script>', inject + '<script src="./app.js"></script>');
+  // 框架 1.2.8 起入口改为 <script type="module" src="./app.js"></script>
+  html = html.replace(/(<script\b[^>]*\bsrc="\.\/app\.js"[^>]*>)/, inject + '$1');
 }
 fs.writeFileSync(indexPath, html, 'utf8');
 copyFile(path.join(SRC, 'framework-mock.js'), path.join(fwOut, 'demo-mock.js'));

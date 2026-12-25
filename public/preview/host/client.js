@@ -116,8 +116,17 @@ window.__ModuleLoader__.load({
          * 小图直接给浏览器，省一次 fetch + 重编码；大图（壁纸、长截图）一屏铺
          * 二十张会把面板拖死——先降采样成 320px 宽的 JPEG 再显示，顺手存到
          * 服务端，下次打开就是几十 KB。
+         *
+         * 阈值必须和后端视觉模型的上限对齐：`ts-src/gallery-organize.ts` 的
+         * `MAX_B64 = 400_000`（base64 字符数）。base64 长度 = 4 * ceil(n / 3)，
+         * 原图 300,000 字节正好是 400,000 字符，再大 1 字节就超限。以前写
+         * `700 * 1024`，原图 300,001 ~ 716,800 字节的图既超上限、又不够生成
+         * 缩略图，整理永远报「图太大」——这就是死区。
+         *
+         * 注意**不能写成 300 * 1024（307,200）**：那还留着 300,001 ~ 307,199
+         * 约 7KB 的死区；这里就是精确的 300_000（= Math.floor(400_000 / 4) * 3）。
          */
-        const THUMB_MIN = 700 * 1024;
+        const THUMB_MIN = 300_000;
         /** 首次创建工作区的默认名字；只影响「还叫目录名」的那些，用户改过的不动 */
         const DEFAULT_WORKSPACE_TITLE = 'Roost·QQ';
         /**
@@ -378,6 +387,15 @@ window.__ModuleLoader__.load({
   font:inherit;font-size:12px;line-height:1}
 .roost-pf-order button:hover:not(:disabled){background:var(--hover)}
 .roost-pf-order button:disabled{opacity:.28;cursor:not-allowed}
+/* U65 B3 固定按钮：与排序按钮并排但宽一点（文字 2–4 字）；按下态用强调色边框 */
+.roost-pf-pin{display:inline-flex}
+.roost-pf-pin button{height:26px;padding:0 8px;border-radius:6px;border:1px solid var(--line);
+  background:transparent;color:inherit;cursor:pointer;font:inherit;font-size:11px;line-height:1;
+  white-space:nowrap}
+.roost-pf-pin button:hover:not(:disabled){background:var(--hover)}
+.roost-pf-pin button[aria-pressed="true"]{border-color:var(--accent);
+  color:var(--dsw-alias-label-primary,inherit)}
+.roost-pf-pin button:disabled{opacity:.28;cursor:not-allowed}
 .roost-swatches{display:flex;gap:10px;flex-wrap:wrap;padding:2px 0 6px}
 .roost-swatch{width:32px;height:32px;padding:0;border-radius:9px;border:2px solid transparent;
   background:transparent;cursor:pointer}
@@ -389,6 +407,53 @@ window.__ModuleLoader__.load({
 .roost-pf-color{width:44px;height:30px;padding:2px;border:1px solid var(--line);border-radius:8px;
   background:var(--field);cursor:pointer}
 .roost-pf-alpha{width:150px;accent-color:var(--accent);cursor:pointer}
+/* 外观实时预览（U65-2）：未应用提示条 + 顶部样例卡；颜色全走令牌/变量，不写死 hex */
+.roost-appearance-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 10px;padding:10px 12px;
+  border:1px solid var(--line);border-radius:10px;background:var(--field)}
+.roost-appearance-bar.is-dirty{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--field))}
+.roost-appearance-state{font-weight:650;color:var(--dsw-alias-label-primary,inherit)}
+.roost-appearance-bar.is-dirty .roost-appearance-state{color:var(--accent)}
+.roost-appearance-tip{flex:1 1 220px;min-width:0;font-size:12px;color:var(--dsw-alias-label-secondary,inherit)}
+.roost-appearance-actions{display:flex;gap:8px;flex-wrap:wrap}
+.roost-appearance-actions button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.roost-appearance-preview{--ap-accent:var(--roost-accent,var(--accent));margin:0 0 14px;padding:12px 14px;
+  border:1px solid var(--line);border-radius:12px;background:var(--roost-card-fill,var(--card-fill));
+  color:var(--dsw-alias-label-primary,inherit);box-shadow:var(--shadow-card)}
+@media (prefers-color-scheme: light){
+  .roost-appearance-preview{--ap-accent:var(--roost-accent-light,var(--roost-accent,var(--accent)))}
+}
+.roost-ap-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px;
+  font-size:12px;color:var(--dsw-alias-label-secondary,inherit)}
+.roost-ap-title{font-weight:650;color:var(--dsw-alias-label-primary,inherit)}
+.roost-ap-card{display:flex;flex-direction:column;gap:9px;padding:11px 12px;border:1px solid var(--line-soft);
+  border-radius:10px;background:color-mix(in srgb,var(--ap-accent) 6%,transparent)}
+.roost-ap-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.roost-ap-label{font-weight:650;font-size:12.5px}
+.roost-ap-pill{padding:2px 9px;border-radius:999px;font-size:11.5px;color:var(--ap-accent);
+  border:1px solid color-mix(in srgb,var(--ap-accent) 40%,transparent);
+  background:color-mix(in srgb,var(--ap-accent) 12%,transparent)}
+.roost-ap-text{margin:0;font-size:12px;color:var(--dsw-alias-label-secondary,inherit)}
+.roost-ap-actions{display:flex;gap:8px;flex-wrap:wrap}
+.roost-ap-btn{display:inline-flex;align-items:center;justify-content:center;padding:6px 12px;border-radius:8px;
+  border:1px solid var(--line);font-size:12.5px;white-space:nowrap;background:transparent;
+  transition:background .16s ease,transform .16s ease}
+.roost-ap-primary{border-color:transparent;background:var(--ap-accent);font-weight:600;
+  color:var(--dsw-alias-label-primary-foreground,var(--dsw-alias-bg-base,inherit))}
+.roost-ap-switch{position:relative;display:inline-flex;width:34px;height:18px;border-radius:999px;
+  background:color-mix(in srgb,var(--ap-accent) 28%,var(--field));border:1px solid var(--line)}
+.roost-ap-switch::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;
+  background:var(--ap-accent);transition:transform .16s ease}
+.roost-ap-switch[data-on="1"]::after{transform:translateX(16px)}
+@container (max-width: 420px){
+  .roost-appearance-bar{align-items:flex-start}
+  .roost-appearance-tip{flex-basis:100%}
+  .roost-appearance-actions{width:100%}
+  .roost-appearance-actions button{flex:1 1 auto}
+  .roost-ap-row{align-items:flex-start}
+}
+@media (prefers-reduced-motion:reduce){
+  .roost-ap-btn,.roost-ap-switch::after{transition:none}
+}
 /* 首次接入向导：全屏遮罩，窄侧栏里也要能滚、不能把按钮挤出屏幕 */
 /* 垂直也居中：卡片贴顶会在大屏上留下半屏空白，看着像没加载完 */
 .roost-wizard{display:flex;align-items:center;justify-content:center;width:100%;height:100%;overflow:auto;padding:20px;box-sizing:border-box}
@@ -463,6 +528,28 @@ window.__ModuleLoader__.load({
 .roost-primary:hover:not(:disabled){filter:brightness(1.08);transform:translateY(-1px)}
 .roost-primary:active:not(:disabled){transform:scale(.97)}
 .roost-primary:disabled{opacity:.55;cursor:not-allowed}
+/* 组合类 roost-btn + roost-primary（数据页库切换、筛选等 8 处）：
+   .roost-btn:not(:disabled) 的特异性 (0,2,0) 压过 .roost-primary 的 (0,1,0)，
+   把白字改回深色主文字色 → 近黑底上黑底黑字纯黑块；hover 的 (0,3,0) 也会把
+   主色底刷成 --hover 浅灰。这里用更高特异性把底色与前景字色补回来。 */
+.roost-btn.roost-primary{
+  background:var(--dsw-alias-button-primary-fill, var(--accent));
+  border-color:transparent;
+  color:var(--dsw-alias-label-primary-foreground, #fff);
+  font-weight:600;
+  transition:filter .16s ease,transform .16s ease;
+}
+.roost-btn.roost-primary:hover:not(:disabled){
+  background:var(--dsw-alias-button-primary-fill, var(--accent));
+  color:var(--dsw-alias-label-primary-foreground, #fff);
+  filter:brightness(1.08);
+}
+.roost-btn.roost-primary:active:not(:disabled){transform:scale(.97)}
+.roost-btn.roost-primary:disabled{
+  background:var(--dsw-alias-button-primary-fill, var(--accent));
+  color:var(--dsw-alias-label-primary-foreground, #fff);
+  opacity:.55;cursor:not-allowed;
+}
 /* 强调按钮：class 里带 roost-btn-primary 的按钮在面板里用了十几处，
    但这条样式规则一直是缺的——那些「主要操作」全都跟次要按钮长得一模一样。
    只补配色，尺寸留给 roost-btn（roost-primary 的 padding 更大，混排会参差）。 */
@@ -559,10 +646,32 @@ window.__ModuleLoader__.load({
   border-radius:2px;background:transparent;transition:background .16s ease}
 .roost-tab[data-on="1"]{color:var(--dsw-alias-label-primary,inherit);font-weight:600}
 .roost-tab[data-on="1"]::after{background:var(--accent)}
+/* U65 B3 固定到组顶：只用 CSS 小圆点指示，不向按钮写字符/SVG 文字，
+   保证二级行文本严格等于页名（固定页 data-pin="1" 才出点）。 */
+.roost-tab[data-pin="1"]::before{content:"";position:absolute;left:3px;top:50%;
+  width:4px;height:4px;margin-top:-2px;border-radius:50%;background:var(--accent)}
 /* 隐藏页的当前位置标记：样式接近二级选中态，但不可点 */
 .roost-nav-current{padding:8px 11px;border-radius:6px;font-size:12.5px;font-weight:600;
   color:var(--dsw-alias-label-primary,inherit);
   background:color-mix(in srgb,var(--accent) 14%,transparent)}
+/* 导航右键菜单（U65-1 + U65 B3）：fixed 挂在 RoostPage 根节点层（不进 .roost-scroll-body），
+   坐标由 menuPos 按视口夹取；项高 ≥32px，禁用态只给 aria-disabled 保留说明。
+   U65-1 五项（刷新此页 / 上移 / 下移 / 隐藏或恢复显示 / 去个性化管理）+ U65 B1 复制链接/新标签页打开 + U65 B2 重命名 + U65 B3 固定与一级分组菜单；
+   页签名走独立键 roost.ui.labels.v1、固定走 roost.ui.pins.v1，均不改 roost.ui.v1。改名弹窗遮罩 z-index:100 高于菜单。
+   一级分组 3 项：去个性化管理本组 / 重置本组顺序 / 隐藏本组页签（保护页保留、将消失前确认）。 */
+.roost-ctx-menu{position:fixed;z-index:90;min-width:176px;max-width:min(240px,calc(100vw - 16px));
+  padding:5px;border-radius:10px;border:1px solid var(--line);
+  background:var(--dsw-alias-bg-layer-2,var(--surface));color:var(--dsw-alias-label-primary,inherit);
+  box-shadow:var(--shadow-card);font-size:12.5px;line-height:1.4;
+  animation:roost-ctx-in .12s ease-out}
+@keyframes roost-ctx-in{from{opacity:0;transform:translateY(-2px)}to{opacity:1;transform:none}}
+.roost-ctx-item{display:flex;align-items:center;gap:8px;width:100%;min-height:34px;padding:6px 10px;
+  border:0;border-radius:7px;background:transparent;color:inherit;font:inherit;text-align:left;
+  cursor:pointer;white-space:nowrap}
+.roost-ctx-item:hover{background:var(--hover)}
+.roost-ctx-item:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.roost-ctx-item[aria-disabled="true"]{opacity:.45;cursor:not-allowed}
+.roost-ctx-item[aria-disabled="true"]:hover{background:transparent}
 /* 分节头：编号徽标 + 标题 + 操作槽 + 折叠开关，下边框代替原先标题右侧的细线。
    整页按 8pt 网格走，标题/正文/说明只留三级字阶。 */
 /* 2026-11-24 主人改口径：所有页的「分节卡片」都用同一张底，不再只给数据页。
@@ -1028,6 +1137,40 @@ window.__ModuleLoader__.load({
 .ov-rowline .t{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ov-rowline .v{flex:0 0 auto;font-variant-numeric:tabular-nums;opacity:.8}
 .ov-empty{font-size:11px;color:var(--dsw-alias-label-tertiary,inherit);padding:6px 0}
+/* 193 · U65-3 用量图形化：范围 chips / 趋势柱 / 横向条 / 命中率条 / 数据表回退 */
+.usage-figure{margin:0;min-width:0}
+.usage-figure-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.usage-figcap{font-size:10.5px;color:var(--dsw-alias-label-secondary,inherit);line-height:1.4}
+.usage-range{display:flex;gap:2px;padding:1px;border:1px solid var(--line-soft);border-radius:6px;background:var(--field,transparent);flex:none}
+.usage-range-btn{border:0;background:transparent;font:inherit;font-size:10.5px;line-height:1;padding:3px 7px;border-radius:5px;cursor:pointer;white-space:nowrap;color:var(--dsw-alias-label-secondary,inherit);transition:background-color .2s ease,color .2s ease}
+.usage-range-btn:hover{background:var(--hover);color:var(--dsw-alias-label-primary,inherit)}
+.usage-range-btn[data-on="1"]{background:var(--dsw-alias-button-primary-fill,var(--accent));color:var(--dsw-alias-label-primary-foreground,#fff)}
+.usage-range-btn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.usage-bars{display:grid;gap:2px;height:104px;align-items:end;border-bottom:1px solid var(--line-soft);margin-top:6px}
+.usage-bar{height:100%;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:2px}
+.usage-bar i{display:block;width:100%;max-width:10px;border-radius:3px 3px 0 0;background:#3b82f6;min-height:2px;transition:opacity .2s ease,filter .2s ease}
+.usage-bar:hover i{filter:brightness(1.15)}
+.usage-bar span{font-size:9px;line-height:1.2;color:var(--dsw-alias-label-secondary,inherit);white-space:nowrap;font-variant-numeric:tabular-nums}
+.usage-axis{display:flex;justify-content:space-between;gap:6px;font-size:9px;color:var(--dsw-alias-label-tertiary,inherit);margin-top:3px;font-variant-numeric:tabular-nums}
+.usage-table{margin-top:8px;font-size:11px}
+.usage-table summary{cursor:pointer;color:var(--dsw-alias-label-secondary,inherit);outline:none}
+.usage-table summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+.usage-table table{width:100%;border-collapse:collapse;margin-top:6px;font-size:10.5px;font-variant-numeric:tabular-nums}
+.usage-table th,.usage-table td{padding:3px 6px;border-bottom:1px solid var(--line-soft);text-align:right;white-space:nowrap}
+.usage-table th:first-child,.usage-table td:first-child{text-align:left}
+.usage-table th{font-weight:600;color:var(--dsw-alias-label-secondary,inherit)}
+.usage-hit{margin-top:8px}
+.usage-hit-head{display:flex;justify-content:space-between;gap:8px;font-size:10.5px;color:var(--dsw-alias-label-secondary,inherit);margin-bottom:3px}
+.usage-hit-head b{font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-primary,inherit)}
+.usage-track{flex:1 1 auto;min-width:0;height:8px;border-radius:999px;overflow:hidden;background:color-mix(in srgb,var(--dsw-alias-label-secondary,inherit) 16%,transparent)}
+.usage-track i{display:block;height:100%;border-radius:999px;background:#3b82f6;transition:width .2s ease}
+.usage-hrow{display:flex;align-items:center;gap:8px;min-width:0;font-size:11px;padding:3px 0}
+.usage-hlabel{flex:0 0 96px;max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.usage-hval,.usage-hpct,.usage-hyuan{flex:0 0 auto;font-variant-numeric:tabular-nums;opacity:.85;font-size:10.5px;white-space:nowrap}
+.usage-hval{min-width:44px;text-align:right}
+.usage-hpct{min-width:42px;text-align:right}
+.usage-hyuan{min-width:54px;text-align:right}
+.usage-priced-note{margin-top:0}
 /* 会话筛选与卡片：尺寸、字号、圆角、过渡对齐 dsh-context overview.css 的
    lc-ov-search / lc-ov-cover / lc-gran / lc-ov-chip / lc-ov-grid / lc-ov-session。
    卡内指标换成我们自己的四类 Token 与 DSH 会话号，不照搬费用或上下文占用。 */
@@ -1038,6 +1181,16 @@ window.__ModuleLoader__.load({
 .ov-filter .roost-input{width:auto}
 .ov-filter .ov-search{flex:1 1 160px;min-width:0;padding:4px 10px;font-size:12px}
 .ov-filter .ov-cover{flex:none;padding:4px 8px;border-radius:6px;font-size:12px}
+/* 数据页（266）：库切换行的表下拉外层与内层按钮同宽同高、一个圆角框里放
+   文字 + ▾；筛选行按控件类型分配宽度，窄面板自然换行且整组不超出面板。
+   只作用于 db-lib-bar / db-filter-bar，不改全局 .ov-filter 的其它页。 */
+.ov-filter.db-lib-bar .roost-dropdown-btn{width:100%;box-sizing:border-box}
+.db-filter-bar .roost-input{width:auto;min-width:0}
+.db-filter-bar .roost-input.ov-search{flex:1 1 160px;min-width:120px}
+.db-filter-bar .db-date{flex:none;width:142px}
+.db-filter-bar .db-chat-id{flex:1 1 180px;min-width:140px}
+.db-filter-bar .db-kind{flex:0 1 110px;min-width:90px}
+.db-filter-bar .roost-btn{flex:none}
 .ov-gran{display:flex;gap:2px;padding:1px;border:1px solid var(--line-soft);
   border-radius:6px;background:var(--field,transparent)}
 .ov-gran button{border:0;background:transparent;font:inherit;font-size:11px;line-height:1;
@@ -1151,7 +1304,7 @@ window.__ModuleLoader__.load({
 @media (prefers-reduced-motion:reduce){
   .ov-first>*,.ov-stats>*,.ov-tiles>*,.ov-sessions>*{animation:none}
   .ov-panel,.ov-card,.ov-chip,.ov-bar i,.ov-heat i,.ov-gran button,
-  .ov-donut .ov-seg,.ovc-ring .ov-seg{transition:none}
+  .ov-donut .ov-seg,.ovc-ring .ov-seg,.usage-range-btn,.usage-bar i,.usage-track i{transition:none}
 }
 .roost-banner{display:flex;flex-direction:column;gap:3px;padding:12px 16px;margin-bottom:16px;
   border-radius:12px;border:1px solid var(--line-soft);background:var(--surface)}
@@ -2289,6 +2442,39 @@ window.__ModuleLoader__.load({
                 },
             }, arm ? confirmLabel : label);
         }
+        /**
+         * 217：群印象清空确认（两步按钮 + 可选「同时关闭本群自动整理」复选）。
+         * 已关闭自动整理的群不显示复选项；默认不勾。
+         */
+        function ChatClearConfirm({ label, confirmLabel, onConfirm, autoDisabled = false, style = null }) {
+            const [arm, setArm] = useState(false);
+            const [alsoDisable, setAlsoDisable] = useState(false);
+            useEffect(() => {
+                if (!arm)
+                    return;
+                const t = setTimeout(() => { setArm(false); setAlsoDisable(false); }, 4000);
+                return () => clearTimeout(t);
+            }, [arm]);
+            return h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: 6, ...(style || {}) } }, arm && !autoDisabled
+                ? h('label', { style: { fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4 } }, h('input', {
+                    type: 'checkbox', checked: alsoDisable,
+                    onChange: (e) => setAlsoDisable(Boolean(e?.target?.checked)),
+                }), '同时关闭本群自动整理')
+                : null, h('button', {
+                type: 'button',
+                className: 'roost-btn danger' + (arm ? ' armed' : ''),
+                onClick: () => {
+                    if (!arm) {
+                        setArm(true);
+                        return;
+                    }
+                    setArm(false);
+                    const disableAuto = !autoDisabled && alsoDisable;
+                    setAlsoDisable(false);
+                    onConfirm({ disableAuto });
+                },
+            }, arm ? confirmLabel : label));
+        }
         /* ---------------- 概览 ---------------- */
         /**
          * 端口那一节到底该显示什么。**纯函数，好测**。
@@ -2326,6 +2512,371 @@ window.__ModuleLoader__.load({
                 text: it.text,
             };
         }
+        /* ---------------- 用量图形化（193 · U65-3） ----------------
+           纯函数 + 无状态组件，全部 Node 可直测（不依赖 DOM）。
+           ContextTab 的 8 个来源标签也引用这里这一份，避免两处漂移。 */
+        const USAGE_SOURCE_LABELS = {
+            chat: '主对话',
+            review: '发送前审核',
+            system: '系统',
+            proactive: '主动',
+            background: '后台整理',
+            'ext-llm': '扩展直调',
+            other: '其它',
+            unknown: '未分来源（旧数据）',
+        };
+        const USAGE_RANGES = [7, 30, 90];
+        const USAGE_SLICE_DEFS = [
+            { key: 'uncached', label: '未缓存输入', color: '#3b82f6' },
+            { key: 'cacheRead', label: '缓存读取', color: '#14b8a6' },
+            { key: 'cacheWrite', label: '缓存写入', color: '#f59e0b' },
+            { key: 'output', label: '模型输出', color: '#8b5cf6' },
+        ];
+        /** 非负有限数；非法/缺失/负数一律按 0（与后端 normalizeBucket 同态度） */
+        const usageNum = (x) => {
+            const n = Number(x);
+            return Number.isFinite(n) && n > 0 ? n : 0;
+        };
+        const usageFmtNum = (v) => {
+            const n = Number(v);
+            if (!Number.isFinite(n))
+                return '—';
+            return n >= 1e6 ? `${(n / 1e6).toFixed(1)}M`
+                : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
+        };
+        const usagePctText = (v, total) => {
+            if (!Number.isFinite(v) || !Number.isFinite(total))
+                return '—';
+            if (!(total > 0) || !(v > 0))
+                return '—';
+            const p = v / total * 100;
+            return p < 0.1 ? '<0.1%' : `${p.toFixed(1)}%`;
+        };
+        const usageBucketSums = (days) => {
+            const out = { uncached: 0, cacheRead: 0, cacheWrite: 0, output: 0, turns: 0 };
+            const list = Array.isArray(days) ? days : [];
+            for (const d of list) {
+                if (!d || typeof d !== 'object' || Array.isArray(d))
+                    continue;
+                out.uncached += usageNum(d.uncached);
+                out.cacheRead += usageNum(d.cacheRead);
+                out.cacheWrite += usageNum(d.cacheWrite);
+                out.output += usageNum(d.output);
+                out.turns += usageNum(d.turns);
+            }
+            return out;
+        };
+        /** 取末尾 range 天；非法范围回退 7；缺 days/非数组 → []；非对象天桶忽略 */
+        const usageSliceDays = (usage, range) => {
+            const r = Number(range);
+            const n = USAGE_RANGES.includes(r) ? r : 7;
+            const raw = usage && typeof usage === 'object' && Array.isArray(usage.days) ? usage.days : [];
+            return raw.filter((d) => d && typeof d === 'object' && !Array.isArray(d)).slice(-n);
+        };
+        /** 按天序列：{ day, total, turns, 四类 token, costYuan, costPriced }；空天为 0 */
+        const usageSeriesOf = (usage, range) => usageSliceDays(usage, range).map((d) => {
+            const uncached = usageNum(d.uncached);
+            const cacheRead = usageNum(d.cacheRead);
+            const cacheWrite = usageNum(d.cacheWrite);
+            const output = usageNum(d.output);
+            const cost = d.cost && typeof d.cost === 'object' && !Array.isArray(d.cost) ? d.cost : null;
+            const costPriced = Boolean(cost && cost.priced === true);
+            return {
+                day: d.day == null ? '' : String(d.day),
+                total: uncached + cacheRead + cacheWrite + output,
+                turns: usageNum(d.turns),
+                uncached, cacheRead, cacheWrite, output,
+                costYuan: costPriced ? Number((Number(cost.yuan) || 0).toFixed(2)) : null,
+                costPriced,
+            };
+        });
+        /** 区间合计：billed=cacheRead 分母三桶；命中率与后端 same 一位小数；分母 0 → null；无价不出 ¥ */
+        const usageTotalsOf = (days) => {
+            const s = usageBucketSums(days);
+            const list = Array.isArray(days) ? days : [];
+            let costSum = 0;
+            let costPriced = false;
+            let unpricedTokens = 0;
+            for (const d of list) {
+                if (!d || typeof d !== 'object' || Array.isArray(d))
+                    continue;
+                const c = d.cost && typeof d.cost === 'object' && !Array.isArray(d.cost) ? d.cost : null;
+                if (!c)
+                    continue;
+                if (c.priced === true) {
+                    costPriced = true;
+                    costSum += Number(c.yuan) || 0;
+                }
+                unpricedTokens += usageNum(c.unpricedTokens);
+            }
+            const total = s.uncached + s.cacheRead + s.cacheWrite + s.output;
+            const billed = s.uncached + s.cacheRead + s.cacheWrite;
+            return {
+                total,
+                turns: s.turns,
+                billed,
+                cacheHit: billed ? Number(((s.cacheRead / billed) * 100).toFixed(1)) : null,
+                costYuan: costPriced ? Number(costSum.toFixed(2)) : null,
+                costPriced,
+                unpricedTokens,
+            };
+        };
+        /** 四桶构成：{key,label,value,pct,color}；合计 0 时 pct 显 '—' */
+        const usageSlices = (days) => {
+            const s = usageBucketSums(days);
+            const total = s.uncached + s.cacheRead + s.cacheWrite + s.output;
+            return USAGE_SLICE_DEFS.map((def) => {
+                const value = s[def.key] || 0;
+                return { key: def.key, label: def.label, value, pct: usagePctText(value, total), color: def.color };
+            });
+        };
+        /** 来源份额：逐日 sources 累加 token（只有 token，无金额），降序；残差落 unknown；
+            缺失/旧数据（没有任何合法来源明细）→ []；非法键忽略 */
+        const usageSourceShares = (days) => {
+            const list = Array.isArray(days) ? days : [];
+            const acc = Object.create(null);
+            const firstSeen = Object.create(null);
+            let hasSource = false;
+            let seq = 0;
+            let totalTokens = 0;
+            let residual = 0;
+            for (const d of list) {
+                if (!d || typeof d !== 'object' || Array.isArray(d))
+                    continue;
+                const daySum = usageBucketSums([d]);
+                const dayTotal = daySum.uncached + daySum.cacheRead + daySum.cacheWrite + daySum.output;
+                let daySrc = 0;
+                const srcs = d.sources && typeof d.sources === 'object' && !Array.isArray(d.sources) ? d.sources : null;
+                if (srcs) {
+                    for (const [k, v] of Object.entries(srcs)) {
+                        if (!Object.prototype.hasOwnProperty.call(USAGE_SOURCE_LABELS, k))
+                            continue;
+                        if (!v || typeof v !== 'object' || Array.isArray(v))
+                            continue;
+                        hasSource = true;
+                        const sv = usageBucketSums([v]);
+                        const tk = sv.uncached + sv.cacheRead + sv.cacheWrite + sv.output;
+                        if (!(k in acc)) {
+                            acc[k] = 0;
+                            firstSeen[k] = seq++;
+                        }
+                        acc[k] += tk;
+                        daySrc += tk;
+                    }
+                }
+                totalTokens += Math.max(dayTotal, daySrc);
+                const r = dayTotal - daySrc;
+                if (r > 0)
+                    residual += r;
+            }
+            if (!hasSource)
+                return [];
+            if (residual > 0) {
+                if (!('unknown' in acc))
+                    firstSeen.unknown = seq++;
+                acc.unknown = (acc.unknown || 0) + residual;
+            }
+            return Object.keys(acc)
+                .filter((k) => acc[k] > 0)
+                .sort((a, b) => (acc[b] - acc[a]) || ((firstSeen[a] ?? 0) - (firstSeen[b] ?? 0)))
+                .map((k) => ({
+                key: k,
+                label: USAGE_SOURCE_LABELS[k] || k,
+                tokens: acc[k],
+                pct: usagePctText(acc[k], totalTokens),
+            }));
+        };
+        /** 占比条前 5 + 「其它」聚合（守恒：总和 === 全量） */
+        const usageTopWithOther = (items, max = 5) => {
+            const list = Array.isArray(items) ? items : [];
+            if (list.length <= max)
+                return list.slice();
+            const head = list.slice(0, max);
+            const rest = list.slice(max);
+            const tokens = rest.reduce((a, x) => a + usageNum(x.tokens), 0);
+            const total = list.reduce((a, x) => a + usageNum(x.tokens), 0);
+            let yuan = 0;
+            let hasYuan = false;
+            for (const x of rest) {
+                if (x && x.yuan != null && Number.isFinite(Number(x.yuan))) {
+                    hasYuan = true;
+                    yuan += Number(x.yuan);
+                }
+            }
+            return head.concat([{ key: '__other__', label: '其它', tokens, pct: usagePctText(tokens, total), yuan: hasYuan ? Number(yuan.toFixed(2)) : null }]);
+        };
+        /** 模型份额：优先 usage.byModel（全量含未定价）；无则回退 usage.cost.byModel 并标 pricedOnly；
+            '' 显示「未记录模型」；top5 + 其它守恒 */
+        const usageModelShares = (usage) => {
+            const u = usage && typeof usage === 'object' ? usage : {};
+            const byModel = u.byModel && typeof u.byModel === 'object' && !Array.isArray(u.byModel) ? u.byModel : null;
+            const cost = u.cost && typeof u.cost === 'object' && !Array.isArray(u.cost) ? u.cost : null;
+            const costBy = cost && cost.byModel && typeof cost.byModel === 'object' && !Array.isArray(cost.byModel)
+                ? cost.byModel : null;
+            let rows = [];
+            let i = 0;
+            if (byModel) {
+                for (const [mk, mv] of Object.entries(byModel)) {
+                    if (!mv || typeof mv !== 'object' || Array.isArray(mv))
+                        continue;
+                    let tokens = Number(mv.tokens);
+                    if (!Number.isFinite(tokens) || tokens <= 0) {
+                        tokens = usageNum(mv.uncached) + usageNum(mv.cacheRead) + usageNum(mv.cacheWrite) + usageNum(mv.output);
+                    }
+                    if (!(tokens > 0))
+                        continue;
+                    const c = costBy && Object.prototype.hasOwnProperty.call(costBy, mk) ? costBy[mk] : null;
+                    const cy = c && c.yuan != null && Number.isFinite(Number(c.yuan)) ? Number(c.yuan) : null;
+                    rows.push({ key: mk, label: mk === '' ? '未记录模型' : mk, tokens, yuan: cy, i: i++ });
+                }
+            }
+            let pricedOnly = false;
+            if (!rows.length && costBy) {
+                pricedOnly = true;
+                for (const [mk, mv] of Object.entries(costBy)) {
+                    if (!mv || typeof mv !== 'object' || Array.isArray(mv))
+                        continue;
+                    const tokens = usageNum(mv.tokens);
+                    if (!(tokens > 0))
+                        continue;
+                    rows.push({
+                        key: mk,
+                        label: mk === '' ? '未记录模型' : mk,
+                        tokens,
+                        yuan: mv.yuan != null && Number.isFinite(Number(mv.yuan)) ? Number(mv.yuan) : 0,
+                        i: i++,
+                    });
+                }
+            }
+            if (!rows.length)
+                pricedOnly = false;
+            rows.sort((a, b) => (b.tokens - a.tokens) || (a.i - b.i));
+            const total = rows.reduce((a, x) => a + usageNum(x.tokens), 0);
+            const items = rows.map((x) => ({
+                key: x.key,
+                label: x.label,
+                tokens: x.tokens,
+                pct: usagePctText(x.tokens, total),
+                yuan: x.yuan,
+            }));
+            const out = usageTopWithOther(items, 5).map((x) => ({
+                key: x.key,
+                label: x.label,
+                tokens: x.tokens,
+                pct: x.pct,
+                yuan: x.yuan == null ? null : Number(x.yuan.toFixed(2)),
+            }));
+            out.pricedOnly = pricedOnly;
+            return out;
+        };
+        /** 表格回退行：日期 / 四类 token / 合计 / 轮次 / 可选金额（costYuan=null 不显示 ¥） */
+        const usageTableRows = (days) => {
+            const list = Array.isArray(days) ? days : [];
+            return list.filter((d) => d && typeof d === 'object' && !Array.isArray(d)).map((d) => {
+                const uncached = usageNum(d.uncached);
+                const cacheRead = usageNum(d.cacheRead);
+                const cacheWrite = usageNum(d.cacheWrite);
+                const output = usageNum(d.output);
+                const cost = d.cost && typeof d.cost === 'object' && !Array.isArray(d.cost) ? d.cost : null;
+                const costPriced = Boolean(cost && cost.priced === true);
+                return {
+                    day: d.day == null ? '' : String(d.day),
+                    uncached, cacheRead, cacheWrite, output,
+                    total: uncached + cacheRead + cacheWrite + output,
+                    turns: usageNum(d.turns),
+                    costYuan: costPriced ? Number((Number(cost.yuan) || 0).toFixed(2)) : null,
+                };
+            });
+        };
+        /** 可访问数据表回退：<details> 里每天一行，读屏/复制都能拿到完整数字 */
+        const UsageTableFallback = ({ rows, label } = {}) => {
+            const list = Array.isArray(rows) ? rows : [];
+            const hasCost = list.some((r) => r && r.costYuan != null);
+            const th = (t) => h('th', { scope: 'col' }, t);
+            return h('details', { className: 'usage-table' }, h('summary', null, '查看数据表（可读屏/复制）'), h('table', { 'aria-label': label || '用量数据表' }, h('thead', null, h('tr', null, th('日期'), th('未缓存输入'), th('缓存读取'), th('缓存写入'), th('模型输出'), th('合计'), th('轮次'), hasCost ? th('金额') : null)), h('tbody', null, list.map((r, i) => h('tr', { key: r?.day || i }, h('td', null, r?.day || '—'), h('td', null, usageFmtNum(r?.uncached || 0)), h('td', null, usageFmtNum(r?.cacheRead || 0)), h('td', null, usageFmtNum(r?.cacheWrite || 0)), h('td', null, usageFmtNum(r?.output || 0)), h('td', null, usageFmtNum(r?.total || 0)), h('td', null, String(r?.turns || 0)), hasCost ? h('td', null, r?.costYuan == null ? '—' : `¥${Number(r.costYuan).toFixed(2)}`) : null)))));
+        };
+        /** 趋势图：范围按钮组 + CSS 柱图（role=img 每根柱可读）+ 数据表回退 */
+        const UsageTrendChart = ({ series, rows, range, onRange } = {}) => {
+            const list = Array.isArray(series) ? series : [];
+            const active = USAGE_RANGES.includes(Number(range)) ? Number(range) : 7;
+            const total = list.reduce((a, s) => a + usageNum(s?.total), 0);
+            const max = Math.max(1, ...list.map((s) => usageNum(s?.total)));
+            const buttons = h('div', { className: 'usage-range', role: 'group', 'aria-label': '用量时间范围' }, USAGE_RANGES.map((r) => h('button', {
+                key: r, type: 'button', className: 'usage-range-btn',
+                'aria-pressed': r === active ? 'true' : 'false',
+                'data-on': r === active ? '1' : '0',
+                onClick: () => { if (typeof onRange === 'function')
+                    onRange(r); },
+            }, `${r} 天`)));
+            const tableRows = Array.isArray(rows) ? rows : list.map((s) => ({
+                day: s?.day, uncached: s?.uncached, cacheRead: s?.cacheRead, cacheWrite: s?.cacheWrite,
+                output: s?.output, total: s?.total, turns: s?.turns, costYuan: s?.costPriced ? s?.costYuan : null,
+            }));
+            return h('figure', { className: 'usage-figure', role: 'group', 'aria-label': `用量趋势（近 ${active} 天）` }, h('div', { className: 'usage-figure-head' }, h('figcaption', { className: 'usage-figcap' }, `每天用掉的 Token 总量 · 近 ${active} 天`), buttons), total > 0
+                ? h('div', { className: 'usage-bars', style: { gridTemplateColumns: `repeat(${Math.max(1, list.length)}, minmax(0,1fr))` } }, list.map((s, i) => {
+                    const v = usageNum(s?.total);
+                    const tip = `${s?.day || ''}：${usageFmtNum(v)} tokens，${Number(s?.turns) || 0} 轮`
+                        + (s?.costPriced && s?.costYuan != null ? `，¥${Number(s.costYuan).toFixed(2)}` : '');
+                    return h('div', { key: s?.day || i, className: 'usage-bar', title: tip }, h('i', {
+                        role: 'img', 'aria-label': tip,
+                        style: { height: `${Math.max(2, Math.round(v / max * 100))}%` },
+                    }), list.length <= 7 ? h('span', null, String(s?.day || '').slice(5)) : null);
+                }))
+                : h('div', { className: 'ov-empty' }, '这段时间还没有用量'), total > 0 && list.length > 0
+                ? h('div', { className: 'usage-axis' }, h('span', null, String(list[0]?.day || '').slice(5)), list.length > 2 ? h('span', null, String(list[Math.floor((list.length - 1) / 2)]?.day || '').slice(5)) : null, list.length > 1 ? h('span', null, String(list[list.length - 1]?.day || '').slice(5)) : null)
+                : null, h(UsageTableFallback, { rows: tableRows, label: '用量数据表' }));
+        };
+        /** 构成图：SVG 环形（role=img + title）+ 四桶图例 + 缓存命中率条 */
+        const UsageCompositionChart = ({ totals, slices } = {}) => {
+            const t = totals && typeof totals === 'object' ? totals : {};
+            const parts = Array.isArray(slices) ? slices : usageSlices([]);
+            const total = usageNum(t.total);
+            const hit = t.cacheHit == null || !Number.isFinite(Number(t.cacheHit)) ? null : Number(t.cacheHit);
+            const aria = `Token 构成，共 ${usageFmtNum(total)} tokens`;
+            const C = 2 * Math.PI * 38;
+            let off = 0;
+            const svg = h('svg', { className: 'ov-donut usage-donut', viewBox: '0 0 100 100', role: 'img', 'aria-label': aria }, h('title', null, aria), h('circle', { cx: 50, cy: 50, r: 38, fill: 'none', stroke: 'var(--field)', 'stroke-width': 12 }), total > 0 ? parts.filter((p) => usageNum(p?.value) > 0).map((p) => {
+                const v = usageNum(p.value);
+                const len = v / total * C;
+                const el = h('circle', {
+                    key: p.key, className: 'ov-seg', cx: 50, cy: 50, r: 38, fill: 'none', stroke: p.color,
+                    'stroke-width': 12, 'stroke-dasharray': `${len} ${C - len}`,
+                    'stroke-dashoffset': -off, transform: 'rotate(-90 50 50)',
+                }, h('title', null, `${p.label} · ${usageFmtNum(v)} tokens · ${p.pct}`));
+                off += len;
+                return el;
+            }) : null, h('text', {
+                x: 50, y: 52, 'text-anchor': 'middle', 'font-size': 12,
+                fill: 'var(--dsw-alias-label-primary, inherit)',
+            }, usageFmtNum(total)));
+            return h('figure', { className: 'usage-figure usage-composition', role: 'group', 'aria-label': 'Token 构成' }, total > 0
+                ? h('div', { className: 'ov-donut-row' }, svg, h('div', { className: 'ov-legend' }, parts.map((p) => h('div', { key: p.key, title: `${p.label} · ${usageFmtNum(p.value)} tokens` }, h('i', { style: { background: p.color } }), h('span', { className: 't' }, p.label), h('span', { className: 'v' }, `${usageFmtNum(p.value)} · ${p.pct}`)))))
+                : h('div', { className: 'ov-empty' }, '这段时间还没有用量'), h('div', { className: 'usage-hit' }, h('div', { className: 'usage-hit-head' }, h('span', null, '缓存命中率'), h('b', null, hit == null ? '—' : `${hit}%`)), h('div', {
+                className: 'usage-track', role: 'img',
+                'aria-label': `缓存命中率 ${hit == null ? '暂无数据' : `${hit}%`}`,
+                title: '缓存读取 ÷（未缓存输入 + 缓存读取 + 缓存写入）',
+            }, h('i', { style: { width: `${hit == null ? 0 : Math.max(0, Math.min(100, hit))}%` } }))));
+        };
+        /** 横向条：名称 / 轨道 / token / 占比（/ 可选金额） */
+        const usageHBarRows = (items, showYuan = false) => {
+            const list = Array.isArray(items) ? items : [];
+            const total = list.reduce((a, x) => a + usageNum(x?.tokens), 0);
+            return list.map((x) => {
+                const v = usageNum(x?.tokens);
+                const w = total > 0 ? Math.max(0, Math.min(100, v / total * 100)) : 0;
+                return h('div', { key: x?.key, className: 'usage-hrow' }, h('span', { className: 'usage-hlabel', title: x?.label }, x?.label), h('div', { className: 'usage-track' }, h('i', { style: { width: `${w}%` } })), h('span', { className: 'usage-hval' }, usageFmtNum(v)), h('span', { className: 'usage-hpct' }, x?.pct || '—'), showYuan ? h('span', { className: 'usage-hyuan' }, x?.yuan == null ? '' : `¥${Number(x.yuan).toFixed(2)}`) : null);
+            });
+        };
+        const UsageSourceChart = ({ shares } = {}) => {
+            const rows = usageTopWithOther(Array.isArray(shares) ? shares : [], 5);
+            const has = rows.length > 0 && rows.some((x) => usageNum(x?.tokens) > 0);
+            return h('figure', { className: 'usage-figure usage-source', role: 'group', 'aria-label': '来源构成' }, has ? usageHBarRows(rows) : h('div', { className: 'ov-empty' }, '旧记录没有来源明细'));
+        };
+        const UsageModelChart = ({ shares, pricedOnly } = {}) => {
+            const list = Array.isArray(shares) ? shares : [];
+            const has = list.some((x) => usageNum(x?.tokens) > 0);
+            return h('figure', { className: 'usage-figure usage-model', role: 'group', 'aria-label': '模型构成' }, pricedOnly ? h('div', { className: 'ov-cap usage-priced-note' }, '旧账本只含已定价模型') : null, has ? usageHBarRows(list, true) : h('div', { className: 'ov-empty' }, '这段时间还没有模型用量'));
+        };
         function OverviewTab({ st, setupSt, statusErr = '', toast, reload, busy, onGo, logs }) {
             /** 「重新打开向导」按钮的忙碌态，和外面的 busy（自测）分开 */
             const [wizardBusy, setWizardBusy] = useState(false);
@@ -2345,17 +2896,32 @@ window.__ModuleLoader__.load({
              *  两份都只读 dsh-roost 的账本，不会把宿主 DSH 里手动开的会话算进来。
              *  只在挂载时拉一次，不加定时器；切回概览页会重拉，但两次请求都很轻。 */
             const [usage, setUsage] = useState(null);
+            const [usageErr, setUsageErr] = useState(false);
+            /** P4：一次拉 90 天，7/30/90 只是本地切片——切换范围不重新请求 */
+            const [usageRange, setUsageRange] = useState(7);
             const [myChats, setMyChats] = useState(null);
             useEffect(() => {
                 let alive = true;
-                Promise.all([get('/usage?days=56'), get('/chats')])
+                Promise.all([get('/usage?days=90'), get('/chats')])
                     .then(([u, c]) => {
                     if (!alive)
                         return;
-                    setUsage(u.ok === false ? null : u);
-                    setMyChats(c.ok === false ? null : (Array.isArray(c.chats) ? c.chats : []));
+                    if (!u || u.ok === false) {
+                        setUsage(null);
+                        setUsageErr(true);
+                    }
+                    else {
+                        setUsage(u);
+                        setUsageErr(false);
+                    }
+                    setMyChats(c && c.ok !== false && Array.isArray(c.chats) ? c.chats : null);
                 })
-                    .catch(() => { });
+                    .catch(() => {
+                    if (!alive)
+                        return;
+                    setUsage(null);
+                    setUsageErr(true);
+                });
                 return () => { alive = false; };
             }, []);
             /** 会话筛选（对方洞察页下半部分）：搜索 / 群私聊 / 时间范围 / 排序 / 分页 */
@@ -2392,6 +2958,15 @@ window.__ModuleLoader__.load({
             const usageDays = Array.isArray(usage?.days) ? usage.days : [];
             const last7 = usageDays.slice(-7);
             const heatDays = usageDays.slice(-56);
+            /** 193：范围切片与图形数据（全在前端算，切换范围不触发请求） */
+            const usageRangeDays = usageSliceDays(usage, usageRange);
+            const usageSeries = usageSeriesOf(usage, usageRange);
+            const usageTotals = usageTotalsOf(usageRangeDays);
+            const usageSliceList = usageSlices(usageRangeDays);
+            const usageSources = usageSourceShares(usageRangeDays);
+            const usageModels = usageModelShares(usage || {});
+            const usageModelPricedOnly = Boolean(usageModels.pricedOnly);
+            const usageTable = usageTableRows(usageRangeDays);
             /** 3.1：金额。后端已经按峰/谷分别折价；未定价的 token 如实报数量不猜价 */
             const costToday = usageDays.length ? usageDays[usageDays.length - 1]?.cost : null;
             const cost7 = last7.reduce((a, d) => a + (Number(d?.cost?.yuan) || 0), 0);
@@ -2414,11 +2989,11 @@ window.__ModuleLoader__.load({
                 return p < 0.1 ? '<0.1%' : `${p.toFixed(1)}%`;
             };
             /** 环形图：SVG 描边拼接，不引图表库。parts = [{k, v, c}] */
-            const donut = (parts, center, cap) => {
+            const donut = (parts, center, cap, ariaLabel = '') => {
                 const total = parts.reduce((a, p) => a + (Number(p.v) || 0), 0);
                 const C = 2 * Math.PI * 38;
                 let off = 0;
-                return h('div', { className: 'ov-donut-row' }, h('svg', { className: 'ov-donut', viewBox: '0 0 100 100', 'aria-hidden': 'true' }, h('circle', { cx: 50, cy: 50, r: 38, fill: 'none', stroke: 'var(--field)', 'stroke-width': 12 }), total > 0 ? parts.filter((p) => p.v > 0).map((p) => {
+                return h('div', { className: 'ov-donut-row' }, h('svg', { className: 'ov-donut', viewBox: '0 0 100 100', role: 'img', 'aria-label': ariaLabel || '构成图' }, h('title', null, ariaLabel || '构成图'), h('circle', { cx: 50, cy: 50, r: 38, fill: 'none', stroke: 'var(--field)', 'stroke-width': 12 }), total > 0 ? parts.filter((p) => p.v > 0).map((p) => {
                     const len = p.v / total * C;
                     const el = h('circle', {
                         key: p.k, className: 'ov-seg', cx: 50, cy: 50, r: 38, fill: 'none', stroke: p.c,
@@ -2691,30 +3266,36 @@ window.__ModuleLoader__.load({
                     ? '等第一条消息挂载'
                     : `${tools.sessionCount} 个会话 · 失败 ${tools.failedCount ?? 0}`,
                 tone: tools && tools.sessionCount ? (tools.ok ? 'ok' : 'bad') : null,
-            })), h('div', { className: 'ov-panel ov-tipbox', 'data-tip': '按自然日补齐，没数据的天算 0' }, h('h4', null, '近 7 天用量'), h('div', { className: 'ov-cap' }, '每天用掉的 Token 总量 · 只统计我们创建的会话'), last7.length
-                ? h('div', { className: 'ov-bars' }, last7.map((d, i) => {
-                    const v = sumDay(d);
-                    const max = Math.max(1, ...last7.map(sumDay));
-                    return h('div', {
-                        key: d?.day || i, className: 'ov-bar ov-tipbox',
-                        'data-tip': `${d?.day || ''} · ${fmtNum(v)} tokens · ${d?.turns ?? 0} 轮`,
-                        title: `${d?.day || ''} · ${fmtNum(v)} tokens`,
-                    }, h('b', null, v ? fmtNum(v) : ''), h('i', { style: { height: `${Math.max(2, Math.round(v / max * 62))}px` } }), h('span', null, String(d?.day || '').slice(5)));
-                }))
-                : h('div', { className: 'ov-empty' }, '读取中…'))), 
+            })), h('div', { className: 'ov-panel' }, h('h4', null, `近 ${usageRange} 天用量`), h('div', { className: 'ov-cap' }, '每天用掉的 Token 总量 · 只统计我们创建的会话 · 可切 7/30/90 天'), usageErr
+                ? h('div', { className: 'ov-empty', role: 'status' }, '用量暂时读不到（刷新重试）')
+                : !usage
+                    ? h('div', { className: 'ov-empty' }, '读取中…')
+                    : h(UsageTrendChart, {
+                        series: usageSeries, rows: usageTable,
+                        range: usageRange, onRange: setUsageRange,
+                    }))), 
             // 第二行：两个环形图
-            h('div', { className: 'ov-stats' }, h('div', { className: 'ov-panel ov-tipbox', 'data-tip': '按输入、缓存、输出拆开，不是 DSH 的上下文占用' }, h('h4', null, 'Token 构成'), h('div', { className: 'ov-cap' }, '近 7 天 · 悬停看具体数值 · 缓存写入这项上游没回报'), donut([
-                { k: '未缓存输入', v: last7.reduce((a, d) => a + (Number(d?.uncached) || 0), 0), c: '#3b82f6' },
-                { k: '缓存读取', v: last7.reduce((a, d) => a + (Number(d?.cacheRead) || 0), 0), c: '#14b8a6' },
-                { k: '缓存写入', v: last7.reduce((a, d) => a + (Number(d?.cacheWrite) || 0), 0), c: '#f59e0b' },
-                { k: '模型输出', v: last7.reduce((a, d) => a + (Number(d?.output) || 0), 0), c: '#8b5cf6' },
-            ], fmtNum(last7.reduce((a, d) => a + sumDay(d), 0)), '中心是这四项加起来')), h('div', { className: 'ov-panel ov-tipbox', 'data-tip': '最近一轮的排队 / 准备 / 生成耗时' }, h('h4', null, '耗时拆分'), h('div', { className: 'ov-cap' }, '最近一轮 · 排队 / 准备 / 生成'), lt?.seg
+            h('div', { className: 'ov-stats' }, h('div', { className: 'ov-panel' }, h('h4', null, 'Token 构成'), h('div', { className: 'ov-cap' }, `近 ${usageRange} 天 · 悬停看具体数值 · 缓存写入这项上游没回报`), usageErr
+                ? h('div', { className: 'ov-empty', role: 'status' }, '用量暂时读不到（刷新重试）')
+                : !usage
+                    ? h('div', { className: 'ov-empty' }, '读取中…')
+                    : h(UsageCompositionChart, { totals: usageTotals, slices: usageSliceList })), h('div', { className: 'ov-panel ov-tipbox', 'data-tip': '最近一轮的排队 / 准备 / 生成耗时' }, h('h4', null, '耗时拆分'), h('div', { className: 'ov-cap' }, '最近一轮 · 排队 / 准备 / 生成'), lt?.seg
                 ? donut([
                     { k: '排队', v: Number(lt.seg.queue) || 0, c: '#3b82f6' },
                     { k: '准备', v: Number(lt.seg.prep) || 0, c: '#8b5cf6' },
                     { k: '生成', v: Number(lt.seg.gen) || 0, c: '#14b8a6' },
-                ], lt.ms != null ? `${lt.ms}ms` : '—', lt.trace ? `本轮编号 ${lt.trace}` : '')
+                ], lt.ms != null ? `${lt.ms}ms` : '—', lt.trace ? `本轮编号 ${lt.trace}` : '', '耗时拆分')
                 : h('div', { className: 'ov-empty' }, '最近一轮还没有耗时明细。'))), 
+            // 用量维度：来源构成 / 模型构成（窄屏容器查询自动单列）
+            h('div', { className: 'ov-stats ov-usage-grid' }, h('div', { className: 'ov-panel' }, h('h4', null, '来源构成'), h('div', { className: 'ov-cap' }, `近 ${usageRange} 天 · 只统计 token，不折算金额`), usageErr
+                ? h('div', { className: 'ov-empty', role: 'status' }, '用量暂时读不到（刷新重试）')
+                : !usage
+                    ? h('div', { className: 'ov-empty' }, '读取中…')
+                    : h(UsageSourceChart, { shares: usageSources })), h('div', { className: 'ov-panel' }, h('h4', null, '模型构成'), h('div', { className: 'ov-cap' }, '按模型汇总 token（含未定价模型）'), usageErr
+                ? h('div', { className: 'ov-empty', role: 'status' }, '用量暂时读不到（刷新重试）')
+                : !usage
+                    ? h('div', { className: 'ov-empty' }, '读取中…')
+                    : h(UsageModelChart, { shares: usageModels, pricedOnly: usageModelPricedOnly }))), 
             // 第三行：四张 280px 卡（对方 .lc-ov-tile）
             h('div', { className: 'ov-tiles' }, h('div', { className: 'ov-panel ov-tile' }, h('h4', null, '活跃度'), h('div', { className: 'ov-cap' }, '近 8 周每天的用量 · 颜色越深越高'), heatDays.length
                 ? h('div', { className: 'ov-heat' }, heatDays.map((d, i) => {
@@ -2727,7 +3308,7 @@ window.__ModuleLoader__.load({
                         style: heatColor(v, max) ? { background: heatColor(v, max) } : null,
                     });
                 }))
-                : h('div', { className: 'ov-empty' }, '读取中…')), mini('会话构成', '只统计我们创建并持有的会话', [
+                : h('div', { className: 'ov-empty' }, usageErr ? '用量暂时读不到（刷新重试）' : '读取中…')), mini('会话构成', '只统计我们创建并持有的会话', [
                 ['群会话', String((myChats || []).filter((c) => c.kind === 'group').length)],
                 ['私聊', String((myChats || []).filter((c) => c.kind === 'c2c').length)],
                 ['合计', String((myChats || []).length)],
@@ -4137,6 +4718,55 @@ window.__ModuleLoader__.load({
                     : h('div', { className: 'roost-note', style: { margin: 0 } }, '没有可继承的条目。'))
                 : null);
         }
+        /**
+         * 204（G1-27 U40 残余）：补全面板「当前人格 / 本群」视角与 replace/clear 二次确认。
+         *
+         * 纯函数导出给单测：
+         *   · 没有 chatId 不显示「本群」；私聊/类型不明时禁用并说明；只有群聊上下文可用；
+         *   · persona 视角保持批 B 原参数（不带 chatId）；group 视角带 scope:'group' + chatId；
+         *   · 确认文案明确覆盖/清空的范围，且说明不动另一视角。
+         */
+        function supplementScopeView({ chatId, chatKind } = {}) {
+            const cid = String(chatId || '').trim();
+            if (!cid) {
+                return { showSwitch: false, groupEnabled: false, groupReason: '当前没有会话上下文', label: '当前人格' };
+            }
+            if (chatKind === 'group')
+                return { showSwitch: true, groupEnabled: true, groupReason: '', label: '本群' };
+            return {
+                showSwitch: true,
+                groupEnabled: false,
+                groupReason: chatKind === 'c2c' ? '当前是私聊，没有本群补全' : '当前会话类型不明，本群补全不可用',
+                label: '本群',
+            };
+        }
+        function supplementScopeTitle(scope) {
+            return scope === 'group' ? '本群的补全' : '已教规则（补全）';
+        }
+        function supplementWriteBody({ action, id, scope = 'persona', chatId = '', line = '', content = '' } = {}) {
+            const pid = String(id || '');
+            const group = scope === 'group';
+            if (action === 'remove') {
+                return group ? { id: pid, scope: 'group', chatId, line } : { id: pid, scope: 'persona', line };
+            }
+            if (action === 'undo') {
+                return group ? { id: pid, scope: 'group', chatId } : { id: pid, scope: 'persona' };
+            }
+            const extra = action === 'replace' ? { content } : {};
+            return group
+                ? { id: pid, scope: 'group', chatId, action, ...extra }
+                : { id: pid, scope: 'persona', action, ...extra };
+        }
+        function supplementConfirmText({ kind, scope = 'persona', chatId = '', count = 0 } = {}) {
+            const where = scope === 'group'
+                ? `本群（${String(chatId || '').slice(0, 10)}${String(chatId || '').length > 10 ? '…' : ''}）`
+                : '当前人格';
+            const n = Number(count) > 0 ? `（当前 ${Number(count)} 条）` : '';
+            if (kind === 'clear') {
+                return `将清空${where}的全部补全${n}；只影响${where}，另一视角不动。`;
+            }
+            return `将用输入内容整份覆盖${where}的补全${n}；只影响${where}，另一视角不动。`;
+        }
         function HerTab({ config, personas, mem, chats, onPickChat, toast, save, reload, quick, repoSeed, feat, reloadCaps, busy }) {
             /** 编辑区正在打开的人格 id */
             const [editId, setEditId] = useState('');
@@ -4412,14 +5042,23 @@ window.__ModuleLoader__.load({
              */
             const [sup, setSup] = useState({ persona: [], group: [], supplement: '', groupText: '', loading: false });
             const [supBusy, setSupBusy] = useState(false);
-            const loadSupplement = useCallback(async (id) => {
+            /** 204（G1-27 U40 残余）：补全视角（persona/group）、破坏性动作二次确认与替换草稿 */
+            const [supScope, setSupScope] = useState('persona');
+            const [supConfirm, setSupConfirm] = useState(null);
+            const [supReplaceText, setSupReplaceText] = useState('');
+            const supScopeRef = useRef('persona');
+            const supScopeView = supplementScopeView({ chatId, chatKind: curChat?.kind || '' });
+            const supLines = supScope === 'group' ? sup.group : sup.persona;
+            const loadSupplement = useCallback(async (id, scope = 'persona', cid = '') => {
                 if (!id) {
                     setSup({ persona: [], group: [], supplement: '', groupText: '', loading: false });
                     return;
                 }
                 setSup((s) => ({ ...s, loading: true }));
                 try {
-                    const r = await get('/personas/supplement?id=' + encodeURIComponent(id));
+                    const r = scope === 'group'
+                        ? await get('/personas/supplement?id=' + encodeURIComponent(id) + '&chatId=' + encodeURIComponent(cid))
+                        : await get('/personas/supplement?id=' + encodeURIComponent(id));
                     if (r?.ok === false) {
                         setSup({ persona: [], group: [], supplement: '', groupText: '', loading: false });
                         toast?.(r.message || '读不到已教规则');
@@ -4439,18 +5078,41 @@ window.__ModuleLoader__.load({
                 }
             }, []);
             useEffect(() => { loadSupplement(editId); }, [editId, loadSupplement]);
+            /** 换人格时回到「当前人格」视角，并清掉未确认的二次确认与替换草稿 */
+            useEffect(() => {
+                supScopeRef.current = 'persona';
+                setSupScope('persona');
+                setSupConfirm(null);
+                setSupReplaceText('');
+            }, [editId]);
+            /** 选了「本群」视角后切换会话要跟着重拉该群补全；ref 挡住换人格那一次 */
+            useEffect(() => {
+                if (!editId || supScopeRef.current !== 'group')
+                    return;
+                loadSupplement(editId, 'group', chatId);
+            }, [editId, chatId, loadSupplement]);
+            const switchSupScope = (next) => {
+                const target = next === 'group' && supScopeView.groupEnabled ? 'group' : 'persona';
+                supScopeRef.current = target;
+                setSupScope(target);
+                setSupConfirm(null);
+                if (editId)
+                    loadSupplement(editId, target, target === 'group' ? chatId : '');
+            };
             const removeSupplementLine = async (line) => {
                 if (!editId)
                     return;
                 setSupBusy(true);
                 try {
-                    const r = await post('/personas/supplement/remove', { id: editId, scope: 'persona', line });
+                    const r = await post('/personas/supplement/remove', supplementWriteBody({
+                        action: 'remove', id: editId, scope: supScope, chatId, line,
+                    }));
                     if (r?.ok === false) {
                         toast?.(r.message || '没删掉');
                         return;
                     }
                     toast?.('已删掉这条规则');
-                    await loadSupplement(editId);
+                    await loadSupplement(editId, supScope, supScope === 'group' ? chatId : '');
                 }
                 finally {
                     setSupBusy(false);
@@ -4461,13 +5123,54 @@ window.__ModuleLoader__.load({
                     return;
                 setSupBusy(true);
                 try {
-                    const r = await post('/personas/supplement/undo', { id: editId, scope: 'persona' });
+                    const r = await post('/personas/supplement/undo', supplementWriteBody({
+                        action: 'undo', id: editId, scope: supScope, chatId,
+                    }));
                     if (r?.ok === false) {
                         toast?.(r.message || '没有可撤销的记录');
                         return;
                     }
                     toast?.(r.message || '已撤销上一次修改');
-                    await loadSupplement(editId);
+                    await loadSupplement(editId, supScope, supScope === 'group' ? chatId : '');
+                }
+                finally {
+                    setSupBusy(false);
+                }
+            };
+            /** 204：先亮内联确认条（不发请求），确认才发一次 POST，取消零请求 */
+            const askSupplement = (kind) => {
+                if (!editId || supBusy)
+                    return;
+                setSupConfirm({ kind, scope: supScope, chatId: supScope === 'group' ? chatId : '' });
+            };
+            const cancelSupplement = () => setSupConfirm(null);
+            const confirmSupplement = async () => {
+                if (!editId || !supConfirm || supBusy)
+                    return;
+                const { kind, scope, chatId: cid } = supConfirm;
+                if (kind === 'replace' && !supReplaceText.trim()) {
+                    toast?.('要替换成什么？内容不能为空');
+                    return;
+                }
+                setSupBusy(true);
+                try {
+                    const r = kind === 'clear'
+                        ? await post('/personas/supplement', supplementWriteBody({ action: 'clear', id: editId, scope, chatId: cid }))
+                        : await post('/personas/supplement', supplementWriteBody({
+                            action: 'replace', id: editId, scope, chatId: cid, content: supReplaceText,
+                        }));
+                    if (r?.ok === false) {
+                        toast?.(r.message || (kind === 'clear' ? '清空失败' : '替换失败'));
+                        return;
+                    }
+                    toast?.(r?.message || (kind === 'clear' ? '已清空' : '已替换'));
+                    setSupConfirm(null);
+                    if (kind === 'replace')
+                        setSupReplaceText('');
+                    await loadSupplement(editId, scope, scope === 'group' ? cid : '');
+                }
+                catch (e) {
+                    toast?.((kind === 'clear' ? '清空失败：' : '替换失败：') + (e?.message || e));
                 }
                 finally {
                     setSupBusy(false);
@@ -5413,13 +6116,33 @@ window.__ModuleLoader__.load({
                         }, '删除')), h('div', { className: 'roost-note', style: { margin: 0, fontSize: 11 } }, `${Math.max(1, Math.round((it.bytes || 0) / 1024))} KB`))))), 
                 /**
                  * U40 批 B：已教规则（补全）只读小节。
-                 * 只读列表 + 单条「删掉」+「撤销最近一次」；不做自由文本编辑。
+                 * 只读列表 + 单条「删掉」+「撤销最近一次」；204 增补全视角切换与
+                 * 整份替换 / 清空的二次确认（确认前零请求）。
                  */
-                h('div', { style: { marginTop: 14, borderTop: '1px solid var(--line-soft)', paddingTop: 10 } }, h('div', { className: 'roost-note', style: { margin: 0, fontWeight: 650 } }, '已教规则（补全）'), h('div', { className: 'roost-note', style: { marginTop: 2, marginBottom: 6 } }, '通过对话「现场教学」写入的长期约定（不改人格正文）。只能查看、单条删掉或撤销最近一次。'), sup.loading
+                h('div', { style: { marginTop: 14, borderTop: '1px solid var(--line-soft)', paddingTop: 10 } }, h('div', { className: 'roost-note', style: { margin: 0, fontWeight: 650 } }, supplementScopeTitle(supScope)), supScopeView.showSwitch
+                    ? h('div', { style: { display: 'flex', gap: 6, alignItems: 'center', marginTop: 4, flexWrap: 'wrap' } }, h('button', {
+                        type: 'button', className: 'roost-btn',
+                        'aria-pressed': supScope === 'persona',
+                        disabled: supBusy,
+                        onClick: () => switchSupScope('persona'),
+                    }, '当前人格'), h('button', {
+                        type: 'button', className: 'roost-btn',
+                        'aria-pressed': supScope === 'group',
+                        disabled: supBusy || !supScopeView.groupEnabled,
+                        title: supScopeView.groupEnabled ? '只看这个群的补全' : supScopeView.groupReason,
+                        onClick: () => switchSupScope('group'),
+                    }, '本群'), !supScopeView.groupEnabled
+                        ? h('span', { className: 'roost-faint' }, supScopeView.groupReason)
+                        : supScope === 'group'
+                            ? h('span', { className: 'roost-faint' }, `只影响 ${curChatName || chatId}`)
+                            : null)
+                    : null, h('div', { className: 'roost-note', style: { marginTop: 2, marginBottom: 6 } }, supScope === 'group'
+                    ? `本群的补全：只在这个群生效的长期约定（不改人格正文）。当前看的是「${curChatName || chatId}」。`
+                    : '通过对话「现场教学」写入的长期约定（不改人格正文）。只能查看、单条删掉、撤销最近一次，或整份替换 / 清空（需二次确认）。'), sup.loading
                     ? h('div', { className: 'roost-note' }, '读取中…')
-                    : sup.persona.length === 0
-                        ? h('div', { className: 'roost-note' }, '还没有教过规则')
-                        : h('div', null, ...sup.persona.map((line, i) => h('div', {
+                    : supLines.length === 0
+                        ? h('div', { className: 'roost-note' }, supScope === 'group' ? '本群还没有教过规则' : '还没有教过规则')
+                        : h('div', null, ...supLines.map((line, i) => h('div', {
                             key: 'sup-' + i + '-' + line,
                             style: { display: 'flex', gap: 8, alignItems: 'center', padding: '4px 0', borderTop: '1px solid var(--line-soft)' },
                         }, h('span', { style: { flex: 1, fontSize: 12.5 } }, line), h('button', {
@@ -5428,7 +6151,41 @@ window.__ModuleLoader__.load({
                         }, '删掉')))), h('div', { style: { marginTop: 8 } }, h('button', {
                     type: 'button', className: 'roost-btn', disabled: supBusy,
                     onClick: undoSupplement,
-                }, '撤销最近一次'))), 
+                }, '撤销最近一次')), 
+                /**
+                 * 204（G1-27 U40 残余）：整份替换 / 清空的入口与自绘内联确认条。
+                 * 只读写当前视角（当前人格或本群）的补全，不碰人格正文，也不碰另一视角；
+                 * 点击入口只亮确认条（零请求），点取消零请求，点确认才发一次 POST；
+                 * 上面的列表保持只读，整份覆盖是独立动作，因此不会误改单条规则。
+                 */
+                h('div', { style: { marginTop: 8, paddingTop: 8, borderTop: '1px dashed var(--line-soft)' } }, h('div', { className: 'roost-note', style: { margin: 0, fontWeight: 650 } }, supScope === 'group' ? '整份替换 / 清空本群补全' : '整份替换 / 清空当前人格补全'), h('textarea', {
+                    className: 'roost-input', style: { width: '100%', marginTop: 6, minHeight: 54 },
+                    placeholder: '整份替换内容（每行一条）；点「替换」后还要再确认一次',
+                    value: supReplaceText,
+                    onChange: (e) => { setSupReplaceText(e.target.value); setSupConfirm(null); },
+                }), h('div', { style: { display: 'flex', gap: 6, alignItems: 'center', marginTop: 6, flexWrap: 'wrap' } }, h('button', {
+                    type: 'button', className: 'roost-btn',
+                    disabled: supBusy || !supReplaceText.trim(),
+                    onClick: () => askSupplement('replace'),
+                }, '替换'), h('button', {
+                    type: 'button', className: 'roost-btn danger',
+                    disabled: supBusy || supLines.length === 0,
+                    onClick: () => askSupplement('clear'),
+                }, '清空')), supConfirm
+                    ? h('div', {
+                        className: 'roost-note',
+                        style: { marginTop: 6, padding: '6px 8px', border: '1px solid var(--warn)', borderRadius: 6 },
+                    }, h('div', null, supplementConfirmText({
+                        kind: supConfirm.kind, scope: supConfirm.scope,
+                        chatId: supConfirm.chatId, count: supScope === supConfirm.scope ? supLines.length : 0,
+                    })), h('div', { style: { display: 'flex', gap: 6, marginTop: 6 } }, h('button', {
+                        type: 'button', className: 'roost-btn danger', disabled: supBusy,
+                        onClick: confirmSupplement,
+                    }, supConfirm.kind === 'clear' ? '确认清空' : '确认替换'), h('button', {
+                        type: 'button', className: 'roost-btn', disabled: supBusy,
+                        onClick: cancelSupplement,
+                    }, '取消')))
+                    : null)), 
                 /**
                  * U43 批 A：人格稳定度只读小节（非编号 Sec，不参与页签编号）。
                  */
@@ -9074,6 +9831,8 @@ window.__ModuleLoader__.load({
                                 : null)))), 
             /**
              * F2 B2：后台任务小卡（列表/进度/取消/通知态）。
+             * 206（F2 B3b）：底部追加 DSH 后台作业只读区（来源 DSH、状态/时间/通知态，
+             * 无取消按钮）；`dshJobs.enabled=false` 且无历史时隐藏。
              * 不新增页签、不引组件库；沿用人物页既有 Sec/roost-item 样式。
              */
             h(Sec, { title: '后台任务', right: h('button', {
@@ -9102,7 +9861,23 @@ window.__ModuleLoader__.load({
                             onClick: () => cancelBgTask(t.id),
                         }, '取消')
                         : null)))
-                    : h('div', { className: 'roost-empty' }, '还没有后台任务')), h(Sec, {
+                    : h('div', { className: 'roost-empty' }, '还没有后台任务'), bgTasks?.dshJobs && (bgTasks.dshJobs.enabled === true || (bgTasks.dshJobs.rows || []).length > 0)
+                ? h('div', { style: { marginTop: 10 } }, h('div', { className: 'roost-note', style: { marginBottom: 6 } }, 'DSH 后台作业镜像（来源 DSH · 只读终态历史 · 不可在此取消'
+                    + (bgTasks.dshJobs.enabled === true ? ' · 桥接已启用' : ' · 桥接未开启（background.dshJobs=false）')
+                    + '）：回执仅主人私聊。'), (bgTasks.dshJobs.rows || []).length
+                    ? h('div', {}, (bgTasks.dshJobs.rows || []).map((j) => h('div', {
+                        key: 'dsh-' + String(j.id || ''),
+                        className: 'roost-item',
+                        style: { marginBottom: 4, display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' },
+                    }, h('span', { className: 'd roost-tl-chip' }, 'DSH'), h('span', { className: 't' }, String(j.label || j.kind || '后台作业')), h('span', { className: 'd roost-tl-chip' }, BG_STATUS_TEXT[j.status] || String(j.status || '')), h('span', { className: 'roost-muted', style: { fontSize: 10.5 } }, String(j.id || '').slice(0, 80)), j.detail
+                        ? h('span', { className: 'roost-muted', style: { fontSize: 11 } }, String(j.detail).slice(0, 120))
+                        : null, j.notify?.state
+                        ? h('span', { className: 'roost-muted', style: { fontSize: 11 } }, `通知：${BG_NOTIFY_TEXT[j.notify.state] || String(j.notify.state)}`)
+                        : null, j.finishedAt || j.startedAt
+                        ? h('span', { className: 'roost-muted', style: { fontSize: 10.5 } }, new Date(Number(j.finishedAt || j.startedAt)).toLocaleString('zh-CN'))
+                        : null)))
+                    : h('div', { className: 'roost-muted', style: { fontSize: 11 } }, '还没有 DSH 后台作业记录'))
+                : null), h(Sec, {
                 n: '03', title: `熟人小档案（${profiles.length}）`,
                 right: h('button', { type: 'button', className: 'roost-btn', onClick: () => reload && reload() }, '刷新'),
             }, h('div', { className: 'roost-note', style: { marginBottom: 8 } }, '每天凌晨从聊天里攒一小段印象和相处建议，跨群共用；同一天里不改提示词。开关关着也能在这儿查看和清空已有的。'), profiles.length
@@ -9271,10 +10046,31 @@ window.__ModuleLoader__.load({
                 }))
                 : null), 
             /** 阶段6：群印象用无编号总览卡（人物页 01–05 编号被测试钉死，不插节） */
-            h(Sec, { title: `群印象（${chatProfiles.length}）` }, h('div', { className: 'roost-note', style: { marginTop: 0 } }, '她对每个群的印象：气氛、常聊什么、整体印象。每日整理会顺带自动生成；手改过的栏会锁定，自动生成不再覆盖；清空该栏或点「交还自动生成」即可恢复自动更新。注入默认关闭；开启后每轮会多带一小段群印象，在配置 memory.chatImpressionInject 打开。'), chatProfiles.length
+            h(Sec, { title: `群印象（${chatProfiles.length}）` }, h('div', { className: 'roost-note', style: { marginTop: 0 } }, '她对每个群的印象：气氛、常聊什么、整体印象。自动整理会顺带生成（对话中自动整理开启时由对话中整理/补漏写，关闭时由凌晨巩固写）；手改过的栏会锁定，自动生成不再覆盖；清空该栏或点「交还自动生成」即可恢复自动更新。注入默认关闭；开启后每轮会多带一小段群印象，在配置 memory.chatImpressionInject 打开。可按群设置自动整理开关（跟随全局 / 开启 / 关闭）；「开启」仅表示本群不单独关闭，全局自动整理/群印象关闭时仍不生成；清空只清该群三栏、保留空行，不动记忆本体。'), chatProfiles.length
                 ? h('div', { style: { display: 'grid', gap: 8 } }, chatProfiles.map((c) => {
                     const locked = Array.isArray(c.ownerFields) ? c.ownerFields : [];
-                    return h('div', { key: c.chatId, className: 'roost-item' }, h('div', { style: { flex: '1 1 auto', minWidth: 0 } }, h('b', null, c.name || c.chatId), h('div', { className: 'roost-note', style: { margin: 0 } }, ...[['vibe', '气氛'], ['topics', '常聊'], ['impression', '印象']].map(([k, label]) => h('span', { key: k, style: { marginRight: 8 } }, `${label}：${c[k] || '（还没写）'}`, h('span', { style: { marginLeft: 4, fontSize: 11, opacity: 0.75 } }, locked.includes(k) ? '［手改锁定］' : '［自动］')))), chatEditId === c.chatId
+                    const isEmpty = !String(c.vibe || '').trim() && !String(c.topics || '').trim() && !String(c.impression || '').trim();
+                    const autoVal = c.autoUpdate === true ? 'true' : c.autoUpdate === false ? 'false' : 'default';
+                    const autoDisabled = c.autoUpdate === false;
+                    return h('div', { key: c.chatId, className: 'roost-item' }, h('div', { style: { flex: '1 1 auto', minWidth: 0 } }, h('b', null, c.name || c.chatId), isEmpty
+                        ? h('div', { className: 'roost-note', style: { margin: 0 } }, '（已清空）')
+                        : h('div', { className: 'roost-note', style: { margin: 0 } }, ...[['vibe', '气氛'], ['topics', '常聊'], ['impression', '印象']].map(([k, label]) => h('span', { key: k, style: { marginRight: 8 } }, `${label}：${c[k] || '（还没写）'}`, h('span', { style: { marginLeft: 4, fontSize: 11, opacity: 0.75 } }, locked.includes(k) ? '［手改锁定］' : '［自动］')))), h('div', { className: 'roost-note', style: { margin: '4px 0 0', display: 'flex', alignItems: 'center', gap: 4 } }, h('span', null, '自动整理：'), h(Dropdown, {
+                        value: autoVal,
+                        onChange: async (e) => {
+                            const v = String(e?.target?.value ?? 'default');
+                            const autoUpdate = v === 'true' ? true : v === 'false' ? false : null;
+                            try {
+                                const r = await quick('chatprofile.save', { chatId: c.chatId, autoUpdate });
+                                toast(r?.message || '已保存', r?.ok === false ? 'err' : 'ok');
+                                if (r?.ok !== false)
+                                    reload && reload();
+                            }
+                            catch (err) {
+                                toast('保存失败：' + err.message, 'err');
+                            }
+                        },
+                        style: { fontSize: 12 },
+                    }, h('option', { value: 'default' }, '跟随全局'), h('option', { value: 'true' }, '开启'), h('option', { value: 'false' }, '关闭'))), chatEditId === c.chatId
                         ? h('div', null, h('div', { className: 'roost-note', style: { margin: '4px 0 0' } }, '手改后锁定，清空该栏交还自动。'), ...[['vibe', '气氛'], ['topics', '常聊什么'], ['impression', '印象']].map(([k, label]) => h('label', {
                             key: k, style: { display: 'block', marginTop: 4, fontSize: 12 },
                         }, label + (locked.includes(k) ? '（手改锁定）' : '（自动）'), h('input', {
@@ -9287,11 +10083,12 @@ window.__ModuleLoader__.load({
                         }, chatEditBusy ? '保存中…' : '保存'), h('button', {
                             type: 'button', className: 'roost-btn', style: { marginLeft: 6 },
                             onClick: () => { setChatEditId(''); setChatEditForm(null); },
-                        }, '取消'), h(ConfirmLink, {
+                        }, '取消'), h(ChatClearConfirm, {
                             label: '清空这个群的印象', confirmLabel: '确认清空',
-                            onConfirm: async () => {
-                                const r = await quick('chatprofile.clear', { chatId: c.chatId });
-                                toast(r?.message || '清了');
+                            autoDisabled,
+                            onConfirm: async ({ disableAuto }) => {
+                                const r = await quick('chatprofile.clear', { chatId: c.chatId, disableAuto: disableAuto === true });
+                                toast(r?.ok === false ? ('没清掉：' + (r?.message || '请稍后再试')) : (r?.message || '清了'));
                                 setChatEditId('');
                                 setChatEditForm(null);
                                 reload && reload();
@@ -9399,6 +10196,51 @@ window.__ModuleLoader__.load({
             }, '去记忆页')));
         }
         /**
+         * 数据库页（266）：列宽 / 单元格样式 / 表格最小宽度抽成纯函数，组件与单测共用。
+         * 短列定宽（table-layout: fixed 下按 col 宽渲染，超长省略 + title 悬停看全文）；
+         * 长文本列不给 col 宽，由 fixed 表格分剩余宽度，并限制最多 3 行防撑爆行高。
+         */
+        const DB_EPOCH_COLS = ['at', 'first_seen', 'last_seen', 'last_hit', 'valid_from',
+            'valid_to', 'keep_until', 'last_access', 'invalid_at'];
+        const DB_LONG_COLS = ['text', 'evidence', 'why', 'aliases_json', 'digest'];
+        const dbIsLongCol = (key) => DB_LONG_COLS.includes(key);
+        function dbColWidth(key) {
+            if (dbIsLongCol(key))
+                return null;
+            if (key === 'id')
+                return 128;
+            if (key === 'chat_id')
+                return 120;
+            if (DB_EPOCH_COLS.includes(key))
+                return 104;
+            if (key === 'day')
+                return 94;
+            if (key === 'role')
+                return 60;
+            if (['kind', 'level', 'status'].includes(key))
+                return 76;
+            if (['sender', 'name', 'key'].includes(key))
+                return 100;
+            return 110;
+        }
+        /** 长文本 clamp 纯文本样式：不带 td 内边距，挂在内层 div 上时不会把第 4 行漏进 padding 区 */
+        function dbLongTextStyle() {
+            return {
+                whiteSpace: 'normal', overflowWrap: 'anywhere', wordBreak: 'break-word', lineHeight: 1.5,
+                display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden',
+            };
+        }
+        function dbCellStyle(key) {
+            const base = { padding: '5px 8px', verticalAlign: 'top', fontVariantNumeric: 'tabular-nums' };
+            if (dbIsLongCol(key))
+                return { ...base, ...dbLongTextStyle() };
+            return { ...base, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
+        }
+        /** 长文本列按 260 保底；纯短列表格最小宽度就是各短列宽之和 */
+        function dbTableMinWidth(columns) {
+            return (columns || []).reduce((sum, key) => sum + (dbIsLongCol(key) ? 260 : dbColWidth(key)), 0);
+        }
+        /**
          * 数据页（031 → 041）：只读浏览两个 SQLite 库。
          *
          * 记忆页给的是**加工结果**（事实 / 摘要 / TopK），这页给的是**原始行**：
@@ -9410,7 +10252,7 @@ window.__ModuleLoader__.load({
          *   · 库与表都只能从白名单里选（日记库 1 张、图谱库 4 张），前端不发明表名；
          *   · **列头按后端给的 `columns` 渲染**，不写死日记那套：换库换表就换列，
          *     后端加一列这里不用改；
-         *   · 列表里正文只显示前 200 字，点开一行再取全文；
+         *   · 列表里正文最多显示 3 行，点开一行再取全文；
          *   · 全文一律当**纯文本**渲染（`h('div', null, text)`），不碰 `innerHTML`。
          */
         function DbTab({ toast }) {
@@ -9595,10 +10437,7 @@ window.__ModuleLoader__.load({
                 why: '理由', journal_id: '日记 id',
             };
             /** 毫秒时间戳列：渲染成「月-日 时:分」，其余原样显示 */
-            const EPOCH_COLS = ['at', 'first_seen', 'last_seen', 'last_hit', 'valid_from',
-                'valid_to', 'keep_until', 'last_access', 'invalid_at'];
-            /** 长文本列：限宽换行，不把表格撑成一条线 */
-            const LONG_COLS = ['text', 'evidence', 'why', 'aliases_json', 'digest'];
+            const EPOCH_COLS = DB_EPOCH_COLS;
             const COLS = (data.columns || []).map((key) => ({ key, label: LABELS[key] || key }));
             const textOfCell = (r, key) => {
                 const v = r?.[key];
@@ -9614,12 +10453,14 @@ window.__ModuleLoader__.load({
                 zIndex: 1,
                 textAlign: 'left',
                 fontWeight: 600,
-                background: 'var(--dsw-alias-bg-l1, #fff)',
+                background: 'var(--dsw-alias-bg-l1, var(--surface))',
                 borderBottom: '1px solid var(--line-soft)',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
             };
-            const cellOf = (key) => (LONG_COLS.includes(key)
-                ? { ...cell, maxWidth: 360, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }
-                : { ...cell, whiteSpace: 'nowrap' });
+            const cellOf = (key) => dbCellStyle(key);
+            const tableMinWidth = dbTableMinWidth(data.columns);
             const rows = data.rows || [];
             const from = rows.length ? data.offset + 1 : 0;
             const to = data.offset + rows.length;
@@ -9646,11 +10487,11 @@ window.__ModuleLoader__.load({
                 edge: '关系', suppress: '关系 / 理由',
             };
             return h('div', null, h(Sec, { n: '01', title: '数据库（只读）' }, h('div', { className: 'roost-note' }, '只读：能翻、能筛、能导出，没有写入口，也不能输入 SQL。'
-                + '列表里正文只显示前 200 字，点开一行看全文。', tables
+                + '列表里正文最多显示 3 行，点开一行看全文。', tables
                 ? h('span', null, '　共 ' + (tables.list.length || 0) + ' 张表、' + (tables.total || 0) + ' 行')
                 : null), 
             /** 库切换：只有两个值，两段按钮比下拉少一次点击 */
-            h('div', { className: 'ov-filter', style: { marginBottom: 4 } }, DBS.map((d) => h('button', {
+            h('div', { className: 'ov-filter db-lib-bar', style: { marginBottom: 4 } }, DBS.map((d) => h('button', {
                 key: d.key,
                 type: 'button',
                 className: 'roost-btn' + (db === d.key ? ' roost-primary' : ''),
@@ -9662,26 +10503,27 @@ window.__ModuleLoader__.load({
                 ? h(Dropdown, {
                     className: 'roost-input', value: table, disabled: busy,
                     title: '选表', 'aria-label': '表',
+                    wrapperStyle: { width: 220, maxWidth: '100%', flex: '0 1 220' },
                     onChange: (e) => pickTable(e?.target?.value ?? ''),
                 }, inDb.map((t) => h('option', { key: t.table, value: t.table }, (TABLE_LABELS[t.table] || t.table) + '（' + t.rows + ' 行）')))
-                : null), tables && tables.message ? h('div', { className: 'roost-empty' }, tables.message) : null, h('div', { className: 'ov-filter' }, h('input', {
+                : null), tables && tables.message ? h('div', { className: 'roost-empty' }, tables.message) : null, h('div', { className: 'ov-filter db-filter-bar' }, h('input', {
                 className: 'roost-input ov-search', type: 'search',
                 placeholder: Q_HINT[table] || '关键词',
                 value: draft.q, onChange: setF('q'), 'aria-label': '关键词',
             }), h('input', {
-                className: 'roost-input', type: 'date', value: draft.dayFrom,
+                className: 'roost-input db-date', type: 'date', value: draft.dayFrom,
                 onChange: setF('dayFrom'), 'aria-label': '起始日期', title: '起始日期（含）',
             }), h('input', {
-                className: 'roost-input', type: 'date', value: draft.dayTo,
+                className: 'roost-input db-date', type: 'date', value: draft.dayTo,
                 onChange: setF('dayTo'), 'aria-label': '结束日期', title: '结束日期（含）',
             }), h('input', {
-                className: 'roost-input', type: 'text', placeholder: '会话 chat_id',
+                className: 'roost-input db-chat-id', type: 'text', placeholder: '会话 chat_id',
                 value: draft.chatId, onChange: setF('chatId'), 'aria-label': '会话',
             }), 
             /** `kind` 只有日记和实体有：别的表不显示这个框，免得筛出 400 */
             data.columns.includes('kind')
                 ? h('input', {
-                    className: 'roost-input', type: 'text', placeholder: '类型 kind',
+                    className: 'roost-input db-kind', type: 'text', placeholder: '类型 kind',
                     value: draft.kind, onChange: setF('kind'), 'aria-label': '类型',
                 })
                 : null, h('button', {
@@ -9709,7 +10551,15 @@ window.__ModuleLoader__.load({
                         maxHeight: 460, overflow: 'auto',
                         border: '1px solid var(--line-soft)', borderRadius: 8,
                     },
-                }, h('table', { style: { width: '100%', borderCollapse: 'collapse', fontSize: 12 } }, h('thead', null, h('tr', null, COLS.map((c) => h('th', { key: c.key, style: head }, c.label)))), h('tbody', null, rows.map((r, i) => {
+                }, h('table', {
+                    style: {
+                        width: '100%', minWidth: tableMinWidth, tableLayout: 'fixed',
+                        borderCollapse: 'collapse', fontSize: 12,
+                    },
+                }, h('colgroup', null, COLS.map((c) => {
+                    const w = dbColWidth(c.key);
+                    return h('col', { key: c.key, style: w ? { width: w } : undefined });
+                })), h('thead', null, h('tr', null, COLS.map((c) => h('th', { key: c.key, style: head, title: c.label }, c.label)))), h('tbody', null, rows.map((r, i) => {
                     const isOpen = openId === r.id;
                     return [
                         h('tr', {
@@ -9720,7 +10570,15 @@ window.__ModuleLoader__.load({
                                 /** 斑马纹用行内样式：这一页不加 CSS，免得和主题变量打架 */
                                 background: i % 2 ? 'transparent' : 'color-mix(in srgb, currentColor 4%, transparent)',
                             },
-                        }, COLS.map((c) => h('td', { key: c.key, style: cellOf(c.key) }, textOfCell(r, c.key)))),
+                        }, COLS.map((c) => {
+                            const text = textOfCell(r, c.key);
+                            /** 长文本列的 3 行 clamp 放内层 div 上，td 自身保持 table-cell 语义 */
+                            const long = dbIsLongCol(c.key);
+                            return h('td', {
+                                key: c.key, style: long ? { ...cell, overflow: 'hidden' } : cellOf(c.key),
+                                title: text ? text : undefined,
+                            }, long && text ? h('div', { style: dbLongTextStyle() }, text) : text);
+                        })),
                         isOpen
                             ? h('tr', { key: r.id + ':detail' }, h('td', {
                                 colSpan: COLS.length,
@@ -9782,6 +10640,8 @@ window.__ModuleLoader__.load({
             const [schemaHealth, setSchemaHealth] = useState(null);
             /** null = 还没读到（显示读取中）；[] = 确实没有快照 */
             const [snapshots, setSnapshots] = useState(null);
+            /** 旧版 backups/*.zip 整包（不在快照回滚列表，只提示数量与恢复方式） */
+            const [legacyZips, setLegacyZips] = useState(null);
             const [snapBusy, setSnapBusy] = useState(false);
             const [rollbackBusy, setRollbackBusy] = useState(false);
             const [ackBusy, setAckBusy] = useState(false);
@@ -9807,9 +10667,14 @@ window.__ModuleLoader__.load({
                         setSnapshots(r.snapshots);
                     else
                         setSnapshots((prev) => (Array.isArray(prev) ? prev : []));
+                    if (r && r.ok !== false)
+                        setLegacyZips(r.legacyZips && Number(r.legacyZips.count) > 0 ? r.legacyZips : null);
+                    else
+                        setLegacyZips(null);
                 }
                 catch {
                     setSnapshots((prev) => (Array.isArray(prev) ? prev : []));
+                    setLegacyZips(null);
                 }
             };
             useEffect(() => {
@@ -9830,8 +10695,12 @@ window.__ModuleLoader__.load({
                         setSnapshots(r.snapshots);
                     else
                         setSnapshots([]);
-                }).catch(() => { if (!gone)
-                    setSnapshots([]); });
+                    if (r && r.ok !== false)
+                        setLegacyZips(r.legacyZips && Number(r.legacyZips.count) > 0 ? r.legacyZips : null);
+                }).catch(() => { if (!gone) {
+                    setSnapshots([]);
+                    setLegacyZips(null);
+                } });
                 return () => { gone = true; };
             }, [mem]);
             /**
@@ -10187,7 +11056,9 @@ window.__ModuleLoader__.load({
                 type: 'button', className: 'roost-primary',
                 disabled: busy || snapBusy || !!pending || !!rollbackPending || !!snapshotJob,
                 onClick: createFullSnapshot,
-            }, snapBusy ? '备份中…' : '立即完整备份'), h('span', { className: 'roost-note', style: { margin: 0 } }, '完整目录快照存在本机 backups/snapshots/，不打包、不推送。')), snapshots === null
+            }, snapBusy ? '备份中…' : '立即完整备份'), h('span', { className: 'roost-note', style: { margin: 0 } }, '完整目录快照存在本机 backups/snapshots/，不打包、不推送。')), legacyZips && Number(legacyZips.count) > 0
+                ? h('div', { className: 'roost-note roost-warn-panel', style: { marginBottom: 8 } }, `另有 ${legacyZips.count} 份旧版整包备份（backups/*.zip），不在快照回滚列表；如需恢复请用第 01 节的「导入备份（zip）」，或第 03 节该份整包的「用它恢复」。`)
+                : null, snapshots === null
                 ? h('div', { className: 'roost-empty' }, '读取历史快照…')
                 : snapshots.length
                     ? h('div', { style: { display: 'grid', gap: 4 } }, snapshots.map((s) => h('div', {
@@ -11016,7 +11887,7 @@ window.__ModuleLoader__.load({
             /** 反馈与冷却（阶段 1 对齐）：没人回多久算负反馈、冷到多少先停一停 */
             h('div', { className: 'roost-at-block' }, h('div', { style: { fontSize: 12.5, fontWeight: 600, marginBottom: 5 } }, '反馈与冷却'), h('div', { className: 'roost-muted', style: { fontSize: 11, marginBottom: 6 } }, '主动投递后没人回，过这么久记一次负反馈；冷到阈值先 park，半衰期越短忘得越快。'), h('div', { className: 'roost-at-rows' }, h(AtRow, { label: '没人回多久算负反馈', hint: '小时；默认 48' }, h(NumRow, { label: '等', k: 'responseWindowHours', min: 1, max: 720, suffix: '小时' })), h(AtRow, { label: '冷到多少先 park', hint: '默认 3；到点先暂停这类方向' }, h(NumRow, { label: '阈值', k: 'chillParkThreshold', min: 1, max: 20, suffix: '级' })), h(AtRow, { label: '冷度半衰期', hint: '默认 14 天；越小忘得越快' }, h(NumRow, { label: '半衰期', k: 'chillHalfLifeDays', min: 1, max: 365, suffix: '天' })))), 
             /** 执行区：贴一张行动单 JSON，走三级分级/硬禁区/确认队列（阶段 4） */
-            h('div', { className: 'roost-note', style: { marginTop: 8 } }, h('div', { style: { fontSize: 12, marginBottom: 4 } }, '执行行动单（贴 JSON；touch-owner 类会先排队等确认）'), h('textarea', {
+            h('div', { className: 'roost-note', style: { marginTop: 8 } }, h('div', { style: { fontSize: 12, marginBottom: 4 } }, '执行行动单（贴 JSON；touch-owner 类会先排队等确认）'), h('div', { className: 'roost-muted', style: { fontSize: 11, marginBottom: 4 } }, '旧式无快照单需写 "legacy": true；带 evidenceSnapshot 的行动单照常（216 守卫）'), h('textarea', {
                 value: ticketDraft,
                 onChange: (e) => setTicketDraft(e.target.value),
                 placeholder: '{"id":"t1","intent":"整理笔记","tag":"未完成","steps":[{"desc":"读一遍","level":"read-only"}],"budget":{"maxSteps":4,"timeoutMs":120000},"ownerSide":false}',
@@ -11773,16 +12644,6 @@ window.__ModuleLoader__.load({
             const bySrc = usageInfo?.bySource && typeof usageInfo.bySource === 'object' && !Array.isArray(usageInfo.bySource)
                 ? usageInfo.bySource
                 : null;
-            const SRC_LABELS = {
-                chat: '主对话',
-                review: '发送前审核',
-                system: '系统',
-                proactive: '主动',
-                background: '后台整理',
-                'ext-llm': '扩展直调',
-                other: '其它',
-                unknown: '未分来源（旧数据）',
-            };
             const srcEntries = bySrc
                 ? Object.entries(bySrc)
                     .map(([key, v], i) => ({ key, v, i, billed: billedOf(v) }))
@@ -11855,7 +12716,7 @@ window.__ModuleLoader__.load({
                     .slice(0, 3)
                     .map(([cid, v], i) => h(Row, { k: i === 0 ? '最多' : '' }, `${String(cid).slice(0, 8)} · ${v.turns} 轮 · 计费 ${Number(billedOf(v)).toLocaleString()}`)), h('div', { style: { marginTop: 10 } }, h('div', { className: 'roost-muted', style: { fontSize: 12, marginBottom: 4 } }, '按来源（近 7 天）'), !bySrc || Object.keys(bySrc).length === 0
                     ? h('div', { className: 'roost-muted' }, '暂无按来源明细（旧记录未分来源）')
-                    : h('div', { style: { maxHeight: 220, overflow: 'auto', border: '1px solid var(--line-soft)', borderRadius: 8 } }, h('table', { style: { width: '100%', borderCollapse: 'collapse', fontSize: 12 } }, h('thead', null, h('tr', null, h('th', { style: srcTh }, '来源'), h('th', { style: srcTh }, '轮次'), h('th', { style: srcTh }, '计费 token'), h('th', { style: srcTh }, '占比'), h('th', { style: srcTh }, '命中'), srcShowCost ? h('th', { style: srcTh }, '金额') : null)), h('tbody', null, srcEntries.map(({ key, v, billed }) => h('tr', { key }, h('td', { style: srcTd }, SRC_LABELS[key] || key), h('td', { style: srcTd }, String(v?.turns || 0)), h('td', { style: srcTd }, Number(billed).toLocaleString()), h('td', { style: srcTd }, totalBilled > 0 ? `${(billed / totalBilled * 100).toFixed(1)}%` : '—'), h('td', { style: srcTd }, v?.cacheHit == null ? '—' : `${v.cacheHit}%`), srcShowCost
+                    : h('div', { style: { maxHeight: 220, overflow: 'auto', border: '1px solid var(--line-soft)', borderRadius: 8 } }, h('table', { style: { width: '100%', borderCollapse: 'collapse', fontSize: 12 } }, h('thead', null, h('tr', null, h('th', { style: srcTh }, '来源'), h('th', { style: srcTh }, '轮次'), h('th', { style: srcTh }, '计费 token'), h('th', { style: srcTh }, '占比'), h('th', { style: srcTh }, '命中'), srcShowCost ? h('th', { style: srcTh }, '金额') : null)), h('tbody', null, srcEntries.map(({ key, v, billed }) => h('tr', { key }, h('td', { style: srcTd }, USAGE_SOURCE_LABELS[key] || key), h('td', { style: srcTd }, String(v?.turns || 0)), h('td', { style: srcTd }, Number(billed).toLocaleString()), h('td', { style: srcTd }, totalBilled > 0 ? `${(billed / totalBilled * 100).toFixed(1)}%` : '—'), h('td', { style: srcTd }, v?.cacheHit == null ? '—' : `${v.cacheHit}%`), srcShowCost
                         ? h('td', { style: srcTd }, v?.cost && v.cost.priced === true ? `¥${Number(v.cost.yuan || 0).toFixed(2)}` : '—')
                         : null))))))), h('div', { className: 'roost-note' }, '这里只统计 token，不折算金额——订阅制或免费额度下算出来的美元数不是账单。'
                 + '按「天 × 会话」记在 data/usage.json，只存数字不存内容。')));
@@ -12805,7 +13666,7 @@ window.__ModuleLoader__.load({
              * 与撤回时限说明。这边再画一份就是两份 UI 写同一份 `config.qqTools`，
              * 谁也看不见对方改了什么——所以这里只留一行指路。
              */
-            const SAY = ['qqTools', 'closing', 'sendFile', 'chatDupSimilarity'];
+            const SAY = ['qqTools', 'closing', 'sendFile', 'chatDupSimilarity', 'chatDupThreshold', 'chatDupWindowSec', 'chatDupMinLen'];
             const QUEUE = ['steerInGroup', 'queueMax', 'queueMinBudgetSec'];
             /**
              * 兜底：`FEATURE_HOME` 以后新增的 talk 开关如果没被上面两个清单点到名，
@@ -12830,6 +13691,95 @@ window.__ModuleLoader__.load({
                     { label: '收尾与附件', ids: ['closing', 'sendFile'] },
                 ],
             }), 
+            /**
+             * U63 出站去重（`chat.outboundDedup`）：独立卡片，保存只写新键。
+             * 旧 `chat.dupSimilarity` 由配置层迁移清理（保存后不再落盘）。
+             */
+            (() => {
+                const dd = config?.chat?.outboundDedup || {};
+                const numOr = (v, d) => {
+                    const n = Number(v);
+                    return Number.isFinite(n) ? n : d;
+                };
+                const cur = {
+                    enabled: dd.enabled === true,
+                    threshold: numOr(dd.threshold, 0.45),
+                    windowSec: numOr(dd.windowSec, 600),
+                    minLen: numOr(dd.minLen, 8),
+                    maxCompare: numOr(dd.maxCompare, 3),
+                    maxChars: numOr(dd.maxChars, 2000),
+                    segmentDedupe: dd.segmentDedupe === true,
+                };
+                const saveDd = (patch) => {
+                    if (!saveCfg) {
+                        toast('配置还没读到，等一下再试');
+                        return;
+                    }
+                    saveCfg({ chat: { outboundDedup: { ...cur, ...patch } } });
+                };
+                return h('div', {
+                    className: 'roost-note',
+                    style: { marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--line-soft)' },
+                }, h('div', { style: { fontSize: 12.5, fontWeight: 600, marginBottom: 6 } }, '出站去重（默认关）'), h('label', { style: { display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 } }, h('input', {
+                    type: 'checkbox', checked: cur.enabled,
+                    disabled: !saveCfg || Boolean(busy),
+                    onChange: (e) => saveDd({ enabled: Boolean(e.target.checked) }),
+                }), '同一段别发两遍（长回合复述抑制）'), h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8, fontSize: 12 } }, h('label', { style: { display: 'inline-flex', alignItems: 'center', gap: 6 } }, '阈值（0.2–0.9）', h('input', {
+                    className: 'roost-input', type: 'number', min: 0.2, max: 0.9, step: 0.05, style: { width: 70 },
+                    value: cur.threshold,
+                    disabled: !saveCfg || Boolean(busy),
+                    onChange: (e) => {
+                        const n = Number(e.target.value);
+                        if (!Number.isFinite(n))
+                            return toast('阈值填 0.2–0.9');
+                        saveDd({ threshold: Math.min(0.9, Math.max(0.2, n)) });
+                    },
+                }), '（推荐 0.45）')), h('details', { style: { marginTop: 8 } }, h('summary', { style: { fontSize: 12, cursor: 'pointer' } }, '高级：时间窗 / 最短长度 / 比较条数 / 同轮分段'), h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8, fontSize: 12 } }, h('label', { style: { display: 'inline-flex', alignItems: 'center', gap: 6 } }, '时间窗', h('input', {
+                    className: 'roost-input', type: 'number', min: 0, max: 3600, style: { width: 74 },
+                    value: cur.windowSec,
+                    disabled: !saveCfg || Boolean(busy),
+                    onChange: (e) => {
+                        const n = Number(e.target.value);
+                        if (!Number.isFinite(n))
+                            return toast('时间窗填 0–3600 秒');
+                        saveDd({ windowSec: Math.min(3600, Math.max(0, Math.round(n))) });
+                    },
+                }), '秒（0=关）'), h('label', { style: { display: 'inline-flex', alignItems: 'center', gap: 6 } }, '最短字数', h('input', {
+                    className: 'roost-input', type: 'number', min: 1, max: 20, style: { width: 58 },
+                    value: cur.minLen,
+                    disabled: !saveCfg || Boolean(busy),
+                    onChange: (e) => {
+                        const n = Number(e.target.value);
+                        if (!Number.isFinite(n))
+                            return toast('最短字数填 1–20');
+                        saveDd({ minLen: Math.min(20, Math.max(1, Math.round(n))) });
+                    },
+                })), h('label', { style: { display: 'inline-flex', alignItems: 'center', gap: 6 } }, '比较条数', h('input', {
+                    className: 'roost-input', type: 'number', min: 1, max: 5, style: { width: 52 },
+                    value: cur.maxCompare,
+                    disabled: !saveCfg || Boolean(busy),
+                    onChange: (e) => {
+                        const n = Number(e.target.value);
+                        if (!Number.isFinite(n))
+                            return toast('比较条数填 1–5');
+                        saveDd({ maxCompare: Math.min(5, Math.max(1, Math.round(n))) });
+                    },
+                })), h('label', { style: { display: 'inline-flex', alignItems: 'center', gap: 6 } }, '最长比较', h('input', {
+                    className: 'roost-input', type: 'number', min: 200, max: 4000, step: 100, style: { width: 66 },
+                    value: cur.maxChars,
+                    disabled: !saveCfg || Boolean(busy),
+                    onChange: (e) => {
+                        const n = Number(e.target.value);
+                        if (!Number.isFinite(n))
+                            return toast('最长比较填 200–4000');
+                        saveDd({ maxChars: Math.min(4000, Math.max(200, Math.round(n))) });
+                    },
+                }), '字'), h('label', { style: { display: 'inline-flex', alignItems: 'center', gap: 6 } }, h('input', {
+                    type: 'checkbox', checked: cur.segmentDedupe,
+                    disabled: !saveCfg || Boolean(busy),
+                    onChange: (e) => saveDd({ segmentDedupe: Boolean(e.target.checked) }),
+                }), '同轮分段也去重（默认关）')), h('div', { className: 'roost-muted', style: { fontSize: 11, marginTop: 6 } }, '短句、URL/代码、媒体/卡片、模型标记、引用、否定/数字改口一律放行；被拦不入已发记录。')));
+            })(), 
             /** 私聊「正在输入」与上游重试：后端真读，原来只能改 config.json */
             h('div', {
                 className: 'roost-note',
@@ -13143,6 +14093,21 @@ window.__ModuleLoader__.load({
                     ttlMinutes: typeof patch.ttlMinutes === 'number' ? patch.ttlMinutes : Number(cur.ttlMinutes) || 5,
                 };
                 const r = await saveCfg({ chat: { ...(config?.chat || {}), toolLoader: next } });
+                toast(r?.ok === false ? (r.message || '没存上') : '已保存，下一条消息生效');
+                if (reload)
+                    reload();
+            };
+            /**
+             * U64 · 群管工具聚合开关：只写 `chat.groupTools.aggregate`（saveCfg 走
+             * `/config?mode=patch` 深合并，不会覆盖其它 chat 键；`legacyAlias` 不暴露，
+             * 属高级配置项、默认 false）。
+             */
+            const saveGt = async (on) => {
+                if (!saveCfg) {
+                    toast('配置还没读到，等一下再试');
+                    return;
+                }
+                const r = await saveCfg({ chat: { groupTools: { aggregate: Boolean(on) } } });
                 toast(r?.ok === false ? (r.message || '没存上') : '已保存，下一条消息生效');
                 if (reload)
                     reload();
@@ -13510,7 +14475,7 @@ window.__ModuleLoader__.load({
                 const tlInfoOn = tli.enabled === true;
                 const loadedGroups = Array.isArray(toolLoader?.loadedGroups) ? toolLoader.loadedGroups : [];
                 const savedTokens = Number.isFinite(Number(toolLoader?.savedTokens)) ? Number(toolLoader.savedTokens) : null;
-                return h('div', { className: 'cap-group' }, h('div', { className: 'cap-group-t' }, '工具定义折叠'), h('div', { className: 'roost-note' }, '默认关闭。开启后只常驻 7 个核心工具与 load_tools，其余宿主工具按组暂存、由模型按需调用 load_tools 加载；'
+                return h('div', { className: 'cap-group' }, h('div', { className: 'cap-group-t' }, '工具定义折叠'), h('div', { className: 'roost-note' }, '默认关闭。开启后只常驻 8 个工具（7 个核心工具 + roost_task，后者仅后台任务委派开关打开时注册）与 load_tools，其余 40 个宿主工具按组暂存（memory_review 在 memory-extra 组）、由模型按需调用 load_tools 加载；'
                     + '开启后需模型支持延迟工具，否则退回全量工具表。DSH 预设工具与 mcp__ 扩展工具不折叠。'), h('div', { style: { display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center', margin: '6px 0' } }, h('label', { style: { display: 'inline-flex', gap: 6, alignItems: 'center', cursor: 'pointer' } }, h('input', {
                     type: 'checkbox',
                     checked: tlOn,
@@ -13534,6 +14499,23 @@ window.__ModuleLoader__.load({
                 }))), h('div', { className: 'roost-note', style: { margin: 0 } }, tlInfoOn
                     ? `常驻 ${tli.resident} 个 · 延迟 ${tli.deferred} 个 · 当前已加载组：${loadedGroups.length ? loadedGroups.join('、') : '无'}${savedTokens != null ? ` · 估算节省 ~${savedTokens} tokens` : ''}`
                     : (tlOn ? '已开启：常驻核心与 load_tools，其余按组加载（刷新能力页后显示计数）' : '未开启：全部工具仍按原方式常驻注册（默认行为不变）')));
+            })(), (() => {
+                const gt = config?.chat?.groupTools || {};
+                const gtOn = gt.aggregate === true;
+                return h('div', { className: 'cap-group' }, h('div', { className: 'cap-group-t' }, '群管工具聚合'), h('div', { className: 'roost-note' }, '默认关闭：群管仍是 8 个独立工具（qq_group_info / qq_mute / qq_group_members / qq_mute_status / '
+                    + 'qq_retract_other / qq_ban_all / qq_join_request / qq_group_brief）。'
+                    + '开启后只注册 2 个聚合工具：qq_group（只读：info / members / mute_status / brief，'
+                    + '非主人只允许 info，brief 仅主人私聊）与 qq_group_admin（主人写：mute / retract_other / ban_all / join_request，'
+                    + '入群申请列表 joinAction=list 仍对非主人开放）。'
+                    + '能力页工具清单与默认档位会按聚合名显示；旧配置里的旧 8 名在聚合模式下自动归一为聚合名，'
+                    + '关回本开关（aggregate:false）即无损回滚。高级项 legacyAlias 默认 false（仅聚合开启时可额外挂旧名薄壳）。'), h('div', { style: { display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center', margin: '6px 0' } }, h('label', { style: { display: 'inline-flex', gap: 6, alignItems: 'center', cursor: 'pointer' } }, h('input', {
+                    type: 'checkbox',
+                    checked: gtOn,
+                    disabled: busy || !saveCfg,
+                    onChange: (e) => saveGt(Boolean(e.target.checked)),
+                }), gtOn ? '已开启群管工具聚合（qq_group + qq_group_admin）' : '开启群管工具聚合')), h('div', { className: 'roost-note', style: { margin: 0 } }, gtOn
+                    ? '当前聚合模式：工具清单显示 qq_group / qq_group_admin；旧 8 名不再注册（legacyAlias:true 除外）。'
+                    : '当前旧版模式：8 个独立群管工具原样注册，行为与升级前一致。'));
             })(), pool.length
                 ? h('div', { className: 'roost-list roost-scroll' }, Object.keys(groups).map((g) => 
                 /** 不能套 .roost-item：横排 flex 里 .d 是不换行的长工具名，
@@ -18266,7 +19248,7 @@ window.__ModuleLoader__.load({
                 }, h('div', { className: 'l' }, h('div', null, `已导出 ${bundle.name}`), h('div', { className: 'v' }, `${Math.max(1, Math.round((bundle.size || 0) / 1024))} KB · ${bundle.dir || ''}`)), btn('open-bundle-dir', '打开目录', () => openDir('data'), { busy: opening === 'data' }))
                 : null), 
             /* 05 恢复与清理：先选动作，再手输确认词；服务端独立验一遍 */
-            h('div', { className: 'roost-help-sec' }, h('div', { className: 'roost-help-h' }, h('span', { className: 'n' }, '05'), '恢复与清理'), h('div', { className: 'roost-help-row' }, h('div', { className: 'l' }, h('div', null, '恢复默认设置'), h('div', { className: 'v' }, '只重置设置；凭证与连接引导保留，数据一条不动')), btn('reset-fw', '框架', () => beginDanger('reset', 'framework')), btn('reset-dsh', 'dsh-roost', () => beginDanger('reset', 'dsh')), btn('reset-both', '两边', () => beginDanger('reset', 'both'))), h('div', { className: 'roost-help-row' }, h('div', { className: 'l' }, h('div', null, '清除所有数据'), h('div', { className: 'v' }, '记忆 / 日志 / 图库先挪进 backups，不直接删；清框架前会先停框架')), btn('clear-fw', '框架', () => beginDanger('clear', 'framework')), btn('clear-dsh', 'dsh-roost', () => beginDanger('clear', 'dsh')), btn('clear-both', '两边', () => beginDanger('clear', 'both'))), danger
+            h('div', { className: 'roost-help-sec' }, h('div', { className: 'roost-help-h' }, h('span', { className: 'n' }, '05'), '恢复与清理'), h('div', { className: 'roost-help-row' }, h('div', { className: 'l' }, h('div', null, '恢复默认设置'), h('div', { className: 'v' }, '只重置设置；凭证与连接引导保留，数据一条不动')), btn('reset-fw', '框架', () => beginDanger('reset', 'framework')), btn('reset-dsh', 'dsh-roost', () => beginDanger('reset', 'dsh')), btn('reset-both', '两边', () => beginDanger('reset', 'both'))), h('div', { className: 'roost-help-row' }, h('div', { className: 'l' }, h('div', null, '清除所有数据'), h('div', { className: 'v' }, '记忆 / 日志 / 图库 / 群印象 / 自驱与委派记录 / 后台任务记录 / 纯缓存与诊断（媒体缓存、激活诊断日志、端口租约等）等；先挪进 backups，不直接删；清框架前会先停框架')), btn('clear-fw', '框架', () => beginDanger('clear', 'framework')), btn('clear-dsh', 'dsh-roost', () => beginDanger('clear', 'dsh')), btn('clear-both', '两边', () => beginDanger('clear', 'both'))), danger
                 ? h('div', {
                     key: 'danger',
                     style: {
@@ -19408,7 +20390,11 @@ window.__ModuleLoader__.load({
                     ? h('div', { style: { marginTop: 8 } }, field('语气指令', 'cosyvoice.instruct', { placeholder: '用轻声、亲切的语气朗读' }))
                     : null, h('div', { className: 'roost-note' }, '要自己先跑起 CosyVoice 的 FastAPI 服务；文本发给本地服务，不出本机。'))
                 : null, provider === 'volcano'
-                ? h('div', null, h('div', { style: { display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 8 } }, field('API Key', 'volcano.apiKey', { type: 'password' }), field('音色', 'volcano.voiceType', { placeholder: 'zh_female_vv_uranus_bigtts' })), h('div', { style: { display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 8 } }, field('模型资源 ID（一般留空，按音色自动配）', 'volcano.resourceId', { placeholder: 'seed-tts-2.0 / seed-tts-1.0' }), field('语速（0.5–2）', 'volcano.speedRatio', { type: 'number' })), h('div', { className: 'roost-note' }, '豆包音色分 1.0 / 2.0 两代模型，混用会报「音色没权限」；留空资源 ID 会按音色名自动配。'))
+                ? h('div', null, h('div', { style: { display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 8 } }, field('API Key', 'volcano.apiKey', { type: 'password' }), field('音色', 'volcano.voiceType', { placeholder: 'zh_female_vv_uranus_bigtts' })), h('div', { style: { display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 8 } }, field('模型资源 ID（一般留空，按音色自动配）', 'volcano.resourceId', { placeholder: 'seed-tts-2.0 / seed-tts-1.0' }), field('语速（0.5–2）', 'volcano.speedRatio', { type: 'number' })), h('div', { style: { display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 8 } }, field('复刻音色 ID（可选，留空用上面的预置音色）', 'volcano.customVoiceType', { placeholder: 'S_…' }), select('复刻版本', 'volcano.customResourceId', [
+                    { id: 'seed-icl-2.0', label: '2.0（默认）' },
+                    { id: 'seed-icl-1.0', label: '1.0' },
+                    { id: 'seed-icl-1.0-concurr', label: '1.0 并发版' },
+                ])), h('div', { className: 'roost-note' }, '豆包音色分 1.0 / 2.0 两代模型，混用会报「音色没权限」；留空资源 ID 会按音色名自动配。'), h('div', { className: 'roost-note' }, '填了复刻 ID 就优先用复刻音色，预置音色与资源 ID 忽略；清空即恢复预置。复刻是单独开通/计费的服务，Key 需有对应版本权限；旧版 AppID+AccessToken 不适用。'))
                 : null, provider === 'fish-free'
                 ? h('div', null, h('div', { style: { display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 8 } }, field('API Key', 'fishApiKey', { type: 'password' }), field('音色 ID（32 位十六进制，留空用默认）', 'fishReferenceId', { placeholder: '可选' })), h('div', { className: 'roost-note' }, 'Fish Audio 的 S2.1 Pro Free；免费额度用完会明确报错，不会静默换声。'))
                 : null, provider === 'breeze'
@@ -19742,6 +20728,9 @@ window.__ModuleLoader__.load({
         function ChatMediaCard({ toast, n = '03' }) {
             const [info, setInfo] = useState(null);
             const [busy, setBusy] = useState('');
+            /** U14 残余：媒体缓存状态（只计数/容量，已脱敏）与清空中的防重标记 */
+            const [mc, setMc] = useState(null);
+            const [mcBusy, setMcBusy] = useState(false);
             /** 上限用字符串草稿：每敲一个字符就提交会把「2048→204」的中间态存进去 */
             const [cap, setCap] = useState('2048');
             const load = useCallback(async () => {
@@ -19755,8 +20744,37 @@ window.__ModuleLoader__.load({
                 catch (e) {
                     setInfo({ ok: false, message: String(e?.message || e) });
                 }
+                try {
+                    const s = await get('/media-cache/status');
+                    setMc(s && typeof s === 'object' ? s : { ok: false });
+                }
+                catch {
+                    setMc({ ok: false });
+                }
             }, []);
             useEffect(() => { load(); }, [load]);
+            /** 清空媒体缓存：按钮先二次确认（ConfirmLink），确认后才 POST；loading 防重 */
+            const clearMc = async () => {
+                if (mcBusy)
+                    return;
+                setMcBusy(true);
+                try {
+                    const r = await post('/media-cache/clear', { confirm: true });
+                    if (r?.ok) {
+                        toast(`已清空媒体缓存（移除 ${Math.max(0, Number(r.removed) || 0)} 项）`);
+                        await load();
+                    }
+                    else {
+                        toast(r?.message || '清空媒体缓存失败');
+                    }
+                }
+                catch (e) {
+                    toast('清空媒体缓存失败：' + (e?.message || e));
+                }
+                finally {
+                    setMcBusy(false);
+                }
+            };
             const open = async (which) => {
                 setBusy(which);
                 try {
@@ -19808,7 +20826,19 @@ window.__ModuleLoader__.load({
                 /** 失焦才算一次：按键就提交会在「2048 → 204」的中间态反复写配置 */
                 onBlur: () => { if (String(Number(cap) || 0) !== String(info?.imageMaxKb ?? ''))
                     save(true); },
-            }), h('span', { className: 'roost-note' }, 'KB（64–51200）')) : null, dirRow('框架留档目录（搜索里能按图再发）', info?.mediaDir, 'ledger-media'), dirRow('本插件的看图缓存', info?.dshDir, 'chat-images'), info?.note ? h('div', { className: 'roost-note' }, info.note) : null, h('div', { className: 'roost-note' }, '关掉只是不再存新图，已经存下的文件不会自动删。'));
+            }), h('span', { className: 'roost-note' }, 'KB（64–51200）')) : null, dirRow('框架留档目录（搜索里能按图再发）', info?.mediaDir, 'ledger-media'), dirRow('本插件的看图缓存', info?.dshDir, 'chat-images'), info?.imageRefs && typeof info.imageRefs === 'object'
+                ? h('div', { className: 'roost-note' }, info.imageRefs.enabled === false
+                    ? '图片引用索引：已关闭（不记录、不检索；已脱敏）'
+                    : `图片引用索引：${Math.max(0, Number(info.imageRefs.entries) || 0)} 条（其中 ${Math.max(0, Number(info.imageRefs.canRebuild) || 0)} 条引用字段完整；索引仅本机保留，过期后不保证可找回；已脱敏）`)
+                : null, h('div', { className: 'roost-row', style: { alignItems: 'center', gap: 8, flexWrap: 'wrap' } }, h('span', { className: 'roost-note', style: { margin: 0 } }, !mc ? '媒体缓存：读取中…'
+                : mc.enabled === false ? '媒体缓存：已关闭'
+                    : `媒体缓存：${Math.max(0, Number(mc.entries ?? mc.count) || 0)} 项 / ${(Math.max(0, Number(mc.totalBytes) || 0) / 1024 / 1024).toFixed(1)} MB（上限 ${Math.round(Math.max(0, Number(mc.maxBytes) || 0) / 1024 / 1024)} MB）`), h(ConfirmLink, {
+                label: mcBusy ? '清空中…' : '清空媒体缓存',
+                confirmLabel: '确认清空媒体缓存',
+                danger: true,
+                disabled: mcBusy || !mc || mc.enabled === false || !mc.ok,
+                onConfirm: clearMc,
+            })), info?.note ? h('div', { className: 'roost-note' }, info.note) : null, h('div', { className: 'roost-note' }, '关掉只是不再存新图，已经存下的文件不会自动删。'));
         }
         function StickerDirsCard({ config, stickers, saveCfg, toast, reload, n = '02' }) {
             /** 服务端 → 编辑态。老服务端只回 `dir` 一个字符串，也要能显示 */
@@ -20756,6 +21786,10 @@ window.__ModuleLoader__.load({
             }, []);
             useEffect(() => { loadView(); }, [loadView]);
             const rows = Array.isArray(view?.rows) ? view.rows : [];
+            /** 198：框架命令只读视图（旧框架 available:false） */
+            const fwView = view?.frameworkCommands && typeof view.frameworkCommands === 'object' && !Array.isArray(view.frameworkCommands)
+                ? view.frameworkCommands : null;
+            const fwRows = Array.isArray(fwView?.rows) ? fwView.rows : [];
             const enabled = view?.enabled !== false;
             const enabledCount = rows.filter((x) => !x.effectiveDisabled).length;
             const report = view?.report || null;
@@ -20978,7 +22012,18 @@ window.__ModuleLoader__.load({
                     }, '编辑')), row.desc ? h('div', { className: 'd', style: { marginTop: 4 } }, row.desc) : null, h('div', { className: 'd', style: { marginTop: 4, display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' } }, h('span', null, `别名：${[...(row.declaredAliases || []), ...(row.customAliases || [])].length
                         ? [...(row.declaredAliases || []), ...(row.customAliases || [])].join('、')
                         : '无'}`), row.disabledNames?.length ? h(Pill, { tone: 'warn' }, `禁用 ${row.disabledNames.join('、')}`) : null, Number(row.cooldownSec) > 0 ? h(Pill, null, `冷却 ${row.cooldownSec}s`) : null, h(Pill, null, `权限 ${(row.authorities || []).map((x) => COMMAND_AUTHORITY_LABELS[x] || x).join('/') || '声明门'}`))))
-                    : h('div', { className: 'roost-empty' }, '还没有可管理的指令。'))), h(Sec, { n: '02', title: '框架插件命令（只读）' }, h('div', { className: 'roost-note' }, view?.framework?.note || '框架插件命令由框架注册，本页不可改；重名由框架自动改名'), h('div', { className: 'roost-note', style: { marginTop: 6 } }, '框架内核保留名（不可被别名占用）：' + ((view?.reserved || []).join('、') || '—')), h('div', { className: 'roost-note', style: { marginTop: 6 } }, '脚本动作没有 ui.commands 声明清单，脚本命令由脚本自身在动作层处理，不在本页覆盖范围内。')));
+                    : h('div', { className: 'roost-empty' }, '还没有可管理的指令。'))), h(Sec, { n: '02', title: '框架插件命令（只读）' }, h('div', { className: 'roost-note' }, view?.framework?.note || '框架插件命令由框架注册，本页不可改；重名由框架自动改名'), fwView?.available && fwRows.length
+                ? [
+                    fwView.truncated
+                        ? h('div', { className: 'roost-note', style: { marginTop: 6 } }, `只读展示前 ${fwRows.length} 条（框架共 ${fwView.total ?? fwRows.length} 条）`)
+                        : null,
+                    h('div', { className: 'roost-list fw-commands', style: { marginTop: 8 } }, fwRows.map((fwRow) => h('div', {
+                        key: fwRow.key, className: 'roost-item', style: { display: 'block', padding: '10px 0' },
+                    }, h('div', { style: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' } }, h('span', { className: 'roost-mono', style: { fontWeight: 600 } }, `${view?.prefix || '/'}${fwRow.name}`), h(Pill, { tone: fwRow.source === 'core' ? '' : fwRow.source === 'ext' ? 'ok' : 'warn' }, fwRow.source === 'core' ? '框架内核' : fwRow.source === 'ext' ? '扩展命令' : `框架插件${fwRow.plugin ? ' · ' + fwRow.plugin : ''}`), fwRow.ownerOnly ? h(Pill, { tone: 'warn' }, '仅主人') : null, fwRow.admin ? h(Pill, { tone: 'warn' }, '管理员以上') : null, fwRow.globalAdmin ? h(Pill, { tone: 'warn' }, '全局管理员') : null, fwRow.hidden ? h(Pill, null, '隐藏') : null, fwRow.aliasOf ? h(Pill, null, `别名 → ${fwRow.aliasOf}`) : null), fwRow.desc ? h('div', { className: 'd', style: { marginTop: 4 } }, fwRow.desc) : null, h('div', { className: 'd', style: { marginTop: 4, display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' } }, fwRow.usage ? h('span', null, `用法：${fwRow.usage}`) : null, fwRow.pattern ? h('span', null, `匹配：${fwRow.pattern}`) : null, fwRow.pluginId ? h('span', { className: 'roost-faint' }, `插件 ${fwRow.pluginId}`) : null, fwRow.section ? h('span', { className: 'roost-faint' }, `分组 ${fwRow.section}`) : null, h('span', { className: 'roost-faint' }, '只读，本页不可改'))))),
+                ]
+                : h('div', { className: 'roost-note', style: { marginTop: 6 } }, fwView?.available
+                    ? '框架暂未返回插件命令；以上为只读说明。'
+                    : '旧框架不支持读取插件命令（此区自动隐藏）；以上为只读说明。'), h('div', { className: 'roost-note', style: { marginTop: 6 } }, '框架内核保留名（不可被别名占用）：' + ((view?.reserved || []).join('、') || '—')), h('div', { className: 'roost-note', style: { marginTop: 6 } }, '脚本动作没有 ui.commands 声明清单，脚本命令由脚本自身在动作层处理，不在本页覆盖范围内。')));
         }
         function ConfigTab({ config, save, saveCfg, toast, stickers, setupSt, reload, currentChatId, setTab, searchJump }) {
             const cfgJson = JSON.stringify(config, null, 2);
@@ -21572,16 +22617,43 @@ window.__ModuleLoader__.load({
                 : h('div', { className: 'roost-empty' }, '最近没有拒绝记录。')));
         }
         /**
+         * 119：脚本停用行的时间后缀。
+         * 只在 `disabled === true` 且 `/status.scriptHealth[id].disabledAt > 0` 时追加本地时间
+         * （格式与面板其它时间一致 `toLocaleString('zh-CN')`）；缺 / 0 / 非法值返回空串。
+         */
+        function scriptDisabledAtSuffix(x, scriptHealth) {
+            if (!x || x.disabled !== true)
+                return '';
+            const rec = scriptHealth && typeof scriptHealth === 'object'
+                ? scriptHealth[String(x.id ?? '')] : null;
+            const at = Number(rec?.disabledAt) || 0;
+            if (!(at > 0))
+                return '';
+            const d = new Date(at);
+            if (Number.isNaN(d.getTime()))
+                return '';
+            return ` · ${d.toLocaleString('zh-CN')}`;
+        }
+        /**
          * U58（093）：后端 `serviceState` → 面板徽章的短文本 / 颜色 / title。
          * `ok` 与无效输入返回 null（不画）；行上没有 `serviceState` 时由调用方回退旧字段。
-         * 文案与 092 §4.3 短文本一致；`title` 直接取服务端固定中文 `reason`（不含原始异常）。
+         * 文案与 092 §4.3 短文本一致；`title` 取服务端固定中文 `reason`（不含原始异常），
+         * 204：`hint` 非空时拼成 `reason · hint`（reason 空则只留 hint），总长 ≤160 码点；
+         * `hint` 空/非字符串时与旧输出逐字一致。
          */
         function serviceBadgeOf(st) {
             if (!st || typeof st !== 'object')
                 return null;
             const state = String(st.state || '');
             const code = String(st.code || '');
-            const title = String(st.reason || '');
+            const reason = String(st.reason || '');
+            const hint = typeof st.hint === 'string' ? st.hint.trim() : '';
+            let title = reason;
+            if (hint) {
+                const joined = reason ? `${reason} · ${hint}` : hint;
+                const cps = Array.from(joined);
+                title = cps.length > 160 ? cps.slice(0, 159).join('') + '…' : joined;
+            }
             if (state === 'ok')
                 return null;
             if (state === 'broken') {
@@ -22008,6 +23080,13 @@ window.__ModuleLoader__.load({
                         });
                         return r;
                     }
+                    /** 批23 · 238（U-11）：与 marketAct 同一套严格模式分支——点名缺失项并展开设置 */
+                    if (r?.reason === 'strict_required') {
+                        const miss = Array.isArray(r.missing) ? r.missing : [];
+                        toast(`没启用：缺 ${miss.length} 项必填（${miss.join('、')}）。补齐后再点一次安装`);
+                        await openCfg(r.id || `${repo}@${ref}`);
+                        return r;
+                    }
                     toast(r?.message || (r?.ok ? '已从源码安装' : '源码安装失败'));
                     if (r?.ok) {
                         try {
@@ -22300,6 +23379,8 @@ window.__ModuleLoader__.load({
             const [forkBusy, setForkBusy] = useState(false);
             /** 074：正在重试预热的扩展 id -> true（防连点；按 id 独立） */
             const [extRetrying, setExtRetrying] = useState({});
+            /** 204（G1-27 U58 残余）：broken 行「重试」的防连点标记，按行 key 独立 */
+            const [svcRetrying, setSvcRetrying] = useState({});
             const doFork = async () => {
                 setForkBusy(true);
                 try {
@@ -22388,6 +23469,31 @@ window.__ModuleLoader__.load({
                 }
                 finally {
                     setExtRetrying((m) => { const n = { ...m }; delete n[id]; return n; });
+                }
+            };
+            /**
+             * 204（G1-27 U58 残余）：broken 行的「重试」——只重拉当前页已有列表数据，
+             * 复用现有函数（extensions.get / extensions.market.list；/status 随 market 刷新），
+             * 零新路由；点击期间按行禁用防连点，失败 toast。
+             */
+            const retryService = async (key) => {
+                if (svcRetrying[key])
+                    return;
+                setSvcRetrying((m) => ({ ...m, [key]: true }));
+                try {
+                    const r = await load();
+                    if (r?.ok === false) {
+                        toast(r.message || '刷新失败');
+                        return;
+                    }
+                    if (showMarket)
+                        await loadMarket(true, marketFilters());
+                }
+                catch (e) {
+                    toast('刷新失败：' + (e?.message || e));
+                }
+                finally {
+                    setSvcRetrying((m) => { const n = { ...m }; delete n[key]; return n; });
                 }
             };
             /** 进扩展页就把市场拉出来，别让用户自己找「加载市场」按钮 */
@@ -22921,14 +24027,25 @@ window.__ModuleLoader__.load({
                         /** 054：监督层停用（崩溃 / 卡住）红徽章；093：有 serviceState 时按其分类渲染，无则回退旧文案 */
                         (() => {
                             const svc = x.serviceState;
+                            const offSuffix = scriptDisabledAtSuffix(x, scriptHealth);
                             if (svc && typeof svc === 'object') {
                                 const b = serviceBadgeOf(svc);
-                                return b
-                                    ? h('span', { className: 'd', style: { color: b.color }, title: b.title }, ` · ${b.text}`)
-                                    : null;
+                                if (!b)
+                                    return null;
+                                return h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 4 } }, h('span', { className: 'd', style: { color: b.color }, title: b.title }, ` · ${b.text}${svc.state === 'disabled' ? offSuffix : ''}`), 
+                                /** 204：仅 broken 行给「重试」，复用当前页刷新（零新路由） */
+                                svc.state === 'broken'
+                                    ? h('button', {
+                                        type: 'button', className: 'roost-btn',
+                                        style: { fontSize: 11, padding: '0 6px', lineHeight: '18px' },
+                                        title: '重新拉取当前页列表数据',
+                                        disabled: svcRetrying[`script:${x.id}`] === true,
+                                        onClick: () => retryService(`script:${x.id}`),
+                                    }, svcRetrying[`script:${x.id}`] ? '重试中…' : '重试')
+                                    : null);
                             }
                             return x.disabled
-                                ? h('span', { className: 'd', style: { color: 'var(--bad)' } }, ` · 已停用（${x.disabledReason === 'hang' ? '卡住' : '崩溃'}）`)
+                                ? h('span', { className: 'd', style: { color: 'var(--bad)' } }, ` · 已停用（${x.disabledReason === 'hang' ? '卡住' : '崩溃'}）${offSuffix}`)
                                 : null;
                         })()), x.description ? h('span', { className: 'd' }, x.description) : null, h('span', { className: 'd', style: { display: 'block', marginTop: 3 } }, (x.permLines || []).length
                             ? `权限：${x.permLines.map((p) => p.label).join('、')}`
@@ -23228,12 +24345,22 @@ window.__ModuleLoader__.load({
                             const b = serviceBadgeOf(svc);
                             if (!b)
                                 return null;
-                            return h('span', {
+                            return h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 4 } }, h('span', {
                                 className: 'roost-warn-dot',
                                 style: { color: b.color, cursor: b.cfgLink ? 'pointer' : 'default' },
                                 title: b.title,
                                 onClick: b.cfgLink ? () => openCfg(x.id) : undefined,
-                            }, b.text);
+                            }, b.text), 
+                            /** 204：仅 broken 行给「重试」，复用当前页刷新（零新路由） */
+                            svc.state === 'broken'
+                                ? h('button', {
+                                    type: 'button', className: 'roost-btn',
+                                    style: { fontSize: 11, padding: '0 6px', lineHeight: '18px' },
+                                    title: '重新拉取当前页列表数据',
+                                    disabled: svcRetrying[`ext:${x.id}`] === true,
+                                    onClick: () => retryService(`ext:${x.id}`),
+                                }, svcRetrying[`ext:${x.id}`] ? '重试中…' : '重试')
+                                : null);
                         }
                         return x.configStatus && x.configStatus.ok === false
                             ? h('span', {
@@ -25619,6 +26746,38 @@ window.__ModuleLoader__.load({
             const [checkText, setCheckText] = useState('');
             const [check, setCheck] = useState(null);
             const [busy, setBusy] = useState('');
+            /** 204（G1-27 U47 B3）：只读「试查」——走 POST /memes/lookup，不写词条/不落盘 */
+            const [lookupQ, setLookupQ] = useState('');
+            const [lookupRows, setLookupRows] = useState(null);
+            const [lookupBusy, setLookupBusy] = useState(false);
+            const LOOKUP_VIA = {
+                exact: '字面（完全）', contains: '字面（包含）', initials: '首字母',
+                'initials-contains': '首字母（包含）', fuzzy: '模糊',
+            };
+            const runLookup = async () => {
+                const query = String(lookupQ || '').trim();
+                if (!query) {
+                    setLookupRows(null);
+                    return;
+                }
+                setLookupBusy(true);
+                try {
+                    const r = await post('/memes/lookup', { query, limit: 3 });
+                    if (r?.ok === false) {
+                        setLookupRows(null);
+                        toast(r.message || '试查失败');
+                        return;
+                    }
+                    setLookupRows(Array.isArray(r?.rows) ? r.rows : []);
+                }
+                catch (e) {
+                    setLookupRows(null);
+                    toast('试查失败：' + (e?.message || e));
+                }
+                finally {
+                    setLookupBusy(false);
+                }
+            };
             const load = async () => {
                 try {
                     const r = await get('/memes');
@@ -25763,6 +26922,29 @@ window.__ModuleLoader__.load({
                 }, check.summary)
                 : null), check?.hits?.length
                 ? h('div', { className: 'roost-list', style: { marginTop: 8 } }, check.hits.map((x, i) => h('div', { key: i, className: 'ext-row' }, h('span', { className: 't' }, h('span', { className: 'roost-code' }, x.text), h('span', { className: 'd', style: { marginLeft: 8 } }, x.note)))))
+                : null), 
+            /**
+             * 204（G1-27 U47 B3）：只读「试查」——与 lookup_meme 同一评分口径，但走面板
+             * 只读路由 `/memes/lookup`：不改词条、不落盘、不调写接口、不占模型轮配额。
+             */
+            h(Sec, { n: '05', title: '试查（只读）' }, h('div', { className: 'roost-note' }, '查一下某句话会命中哪些词条：展示命中词条、命中方式与分数。'
+                + '**只读**：不改词条、不落盘、不调用写接口，也不占模型每轮的查询次数。'), h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8, alignItems: 'center' } }, h('input', {
+                className: 'roost-input', style: { flex: '1 1 200px' },
+                placeholder: '输入一句话或拼音首字母（如 破防 / pf）',
+                value: lookupQ,
+                onChange: (e) => { setLookupQ(e.target.value); setLookupRows(null); },
+                onKeyDown: (e) => { if (e.key === 'Enter')
+                    runLookup(); },
+            }), h('button', {
+                type: 'button', className: 'roost-btn',
+                disabled: lookupBusy || !lookupQ.trim(),
+                onClick: runLookup,
+            }, lookupBusy ? '试查中…' : '试查'), lookupRows !== null
+                ? h('span', { className: 'roost-faint' }, `命中 ${lookupRows.length} 条`)
+                : null), lookupRows !== null
+                ? (lookupRows.length
+                    ? h('div', { className: 'roost-list', style: { marginTop: 8 } }, lookupRows.map((x, i) => h('div', { key: i, className: 'ext-row' }, h('span', { className: 't' }, h('span', { className: 'roost-code' }, String(x?.key || '')), h('span', { className: 'd', style: { marginLeft: 8 } }, `${LOOKUP_VIA[x?.via] || String(x?.via || '未知')} · ${Number(x?.score) || 0} 分`), x?.text ? h('div', { className: 'd', style: { marginTop: 2 } }, String(x.text)) : null))))
+                    : h('div', { className: 'roost-empty', style: { marginTop: 8 } }, '没有命中词条。'))
                 : null));
         }
         function ExpressTab({ config, stickers, saveCfg, toast, reload, part = 'all', feat, reloadCaps, quick, busy }) {
@@ -25912,6 +27094,24 @@ window.__ModuleLoader__.load({
             }) : null);
         }
         /**
+         * 放行占位的陈旧阈值（毫秒）：与 `ts-src/review.ts` 的 `RELEASING_STALE_MS` 同值（120000）。
+         * 后端 `release()` 对 `decision:'releasing'` 只在 `now - releasingAt < 120000` 时挡回，
+         * 超时可重新领取；面板据此把陈旧的「放行中…」放开成可点的「重新放行」。
+         */
+        const RELEASING_STALE_MS = 120000;
+        /**
+         * 判断一条日志的 `releasing` 占位是否已陈旧（236 U-01）。
+         * `releasingAt` 缺失/非法按陈旧处理（后端仍会再做一次 120s 校验兜底）。
+         */
+        function isReleasingStale(it, now = Date.now()) {
+            if (String(it?.decision ?? '') !== 'releasing')
+                return false;
+            const at = Number(it?.releasingAt);
+            if (!it?.releasingAt || !Number.isFinite(at))
+                return true;
+            return now - at >= RELEASING_STALE_MS;
+        }
+        /**
          * 审核（052）：发送前审核的观测页 —— 状态卡 + 最近 50 条 + 放行 + 清空。
          *
          * 为什么只做「观测 + 放行 + 清空」，不做 inline 编辑器：这一层的日常动作只有
@@ -25929,6 +27129,15 @@ window.__ModuleLoader__.load({
             const [err, setErr] = useState('');
             const [askClear, setAskClear] = useState(false);
             const [releasing, setReleasing] = useState('');
+            /** 批19：旧配置缺 review 键的升级告知（后端 reviewLegacy；「知道了」仅本次隐藏，刷新仍在） */
+            const [legacyAck, setLegacyAck] = useState(false);
+            const [reviewTouched, setReviewTouched] = useState(false);
+            /** 236：30s 重渲染一次，让超过 120s 的 releasing 行自动变为可「重新放行」（卸载清定时器） */
+            const [, setTick] = useState(0);
+            useEffect(() => {
+                const timer = setInterval(() => setTick((n) => n + 1), 30000);
+                return () => clearInterval(timer);
+            }, []);
             /**
              * 数字框用「草稿 + 失焦落库」。
              *
@@ -25975,7 +27184,8 @@ window.__ModuleLoader__.load({
              */
             const DECISION_TONE = {
                 pass: 'ok', fixed: 'ok', released: 'ok',
-                blocked: 'bad', skipped: 'warn', fallback: 'warn',
+                blocked: 'bad', skipped: 'warn', fallback: 'warn', releasing: 'warn',
+                quota_exceeded: 'warn',
             };
             const DECISION_HINT = {
                 pass: '模型看过了，一个字没改',
@@ -25984,6 +27194,8 @@ window.__ModuleLoader__.load({
                 skipped: '跳过没审（太短 / 该场景关着 / 审核忙）',
                 fallback: '降级直发（连续失败后按 onRepeatedFailure 走）',
                 released: '被拦下后由主人在面板上放行',
+                releasing: '正在放行（等发送结果；超时后可重新放行）',
+                quota_exceeded: '今日审核额度用完，降级直发（原文未审）',
             };
             const patch = async (next, okText) => {
                 if (!saveCfg) {
@@ -26002,6 +27214,8 @@ window.__ModuleLoader__.load({
                         setErr(res.error || res.message || '保存失败');
                         return false;
                     }
+                    /** 保存过 review 后后端落盘已有 review 键，旧配置告知不再出现 */
+                    setReviewTouched(true);
                     toast?.(okText || '已保存');
                     return true;
                 }
@@ -26078,6 +27292,7 @@ window.__ModuleLoader__.load({
             const rowOf = (it) => {
                 const id = String(it?.id ?? '');
                 const decision = String(it?.decision ?? '');
+                const stale = isReleasingStale(it);
                 const dims = Array.isArray(it?.dims) && it.dims.length ? it.dims.join('、') : '—';
                 const scene = SCENE_LABEL[String(it?.scene ?? '')] || String(it?.scene ?? '—');
                 return h('div', { key: id || undefined, className: 'roost-item', style: { display: 'block', padding: '8px 0' } }, h('div', { style: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' } }, h('span', {
@@ -26088,19 +27303,33 @@ window.__ModuleLoader__.load({
                  * `tokens` 现在恒 0（`review.ts` 还没记用量）。显示 0 就是报假数据，
                  * 统一显示 `—`，等真记上了再换回数字。
                  */
-                h('span', { className: 'd', title: '本版还没记 token 用量' }, 'tokens —'), it?.degraded ? h('span', { className: 'roost-pill warn' }, '降级') : null, decision === 'blocked'
+                h('span', { className: 'd', title: '本版还没记 token 用量' }, 'tokens —'), it?.degraded ? h('span', { className: 'roost-pill warn' }, '降级') : null, decision === 'blocked' || decision === 'releasing'
                     ? h('button', {
                         type: 'button', className: 'roost-btn', style: { marginLeft: 'auto' },
-                        disabled: !!releasing || saving,
-                        title: '把这条被拦下的原文直接发出去',
-                        onClick: () => doRelease(id),
-                    }, releasing === id ? '放行中…' : '放行')
+                        disabled: !!releasing || saving || (decision === 'releasing' && !stale),
+                        title: decision === 'blocked'
+                            ? '把这条被拦下的原文直接发出去'
+                            : stale
+                                ? '上次放行超过 2 分钟没有结果，按陈旧占位重新放行（后端会再校验一次）'
+                                : '正在放行，等发送结果（超过 2 分钟后可重新放行）',
+                        onClick: () => { if (decision === 'blocked' || (decision === 'releasing' && stale))
+                            doRelease(id); },
+                    }, releasing === id
+                        ? '放行中…'
+                        : decision === 'releasing'
+                            ? (stale ? '重新放行' : '放行中…')
+                            : '放行')
                     : null), it?.reason ? h('div', { className: 'd', style: { marginTop: 4 } }, '原因：' + String(it.reason)) : null, h('div', {
                     className: 'roost-mono',
                     style: { marginTop: 4, whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: 11.5, lineHeight: 1.7, opacity: 0.92 },
                 }, String(it?.before ?? ''), h('span', { style: { opacity: 0.55, margin: '0 6px' } }, '→'), String(it?.after ?? '')));
             };
-            return h('div', null, config ? null : h('div', { className: 'roost-empty', style: { marginBottom: 8 } }, '配置还在读（开关和数字框暂时点不动）。一直这样的话点最下面「去配置全文核一遍」看看 /config 接口。'), err ? h('div', { className: 'roost-empty', style: { color: 'var(--bad, #e5484d)', marginBottom: 8 } }, err) : null, h(Sec, { n: '01', title: '总开关与档位' }, row('发送前把正文过一遍模型', r.enabled !== false, '关掉等于这层审核不存在：错字、跑偏的语气都会直接发出去。', (next) => patch({ enabled: next }, next ? '已开启' : '已关闭')), h('div', { className: 'roost-item' }, h('span', { className: 't' }, '审核档位', h('span', { className: 'd' }, ' · ' + (MODE_HINT[r.mode] || MODE_HINT.tone))), h('div', { style: { marginLeft: 'auto', minWidth: 220 } }, h(Dropdown, {
+            return h('div', null, config ? null : h('div', { className: 'roost-empty', style: { marginBottom: 8 } }, '配置还在读（开关和数字框暂时点不动）。一直这样的话点最下面「去配置全文核一遍」看看 /config 接口。'), err ? h('div', { className: 'roost-empty', style: { color: 'var(--bad, #e5484d)', marginBottom: 8 } }, err) : null, log?.reviewLegacy === true && !legacyAck && !reviewTouched
+                ? h('div', {
+                    className: 'roost-note roost-warn-panel',
+                    style: { marginBottom: 8, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
+                }, h('span', { style: { flex: '1 1 320px' } }, '检测到旧版配置：发送前审核现默认开启（每条外发多一次模型调用；tone / rewrite 档单次审核失败即拦下不发，连续 3 次失败后按「失败策略」继续拦下或降级直发；proofread 档失败走本地兜底照发）。可在本页关闭或改档位。'), h('button', { type: 'button', className: 'roost-btn', onClick: () => setLegacyAck(true) }, '知道了'))
+                : null, h(Sec, { n: '01', title: '总开关与档位' }, row('发送前把正文过一遍模型', r.enabled !== false, '关掉等于这层审核不存在：错字、跑偏的语气都会直接发出去。', (next) => patch({ enabled: next }, next ? '已开启' : '已关闭')), h('div', { className: 'roost-item' }, h('span', { className: 't' }, '审核档位', h('span', { className: 'd' }, ' · ' + (MODE_HINT[r.mode] || MODE_HINT.tone))), h('div', { style: { marginLeft: 'auto', minWidth: 220 } }, h(Dropdown, {
                 className: 'roost-input',
                 style: { width: '100%', padding: '3px 8px', fontSize: 11.5 },
                 value: String(r.mode || 'tone'),
@@ -26150,7 +27379,7 @@ window.__ModuleLoader__.load({
                     : h('div', { className: 'roost-empty' }, '还没有记录。审核开着的时候，每条外发文本都会在这里留一条（含私聊正文的本地副本）。')), h('div', { style: { display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap', alignItems: 'center' } }, h('button', {
                 type: 'button', className: 'roost-btn', disabled: saving,
                 onClick: () => reload?.(),
-            }, '刷新'), h('span', { className: 'd' }, '新的在前；文件里只留最近 200 条（环形），这页显示 50 条。只有 blocked 的行能放行。'))), h(Sec, { n: '05', title: '在哪儿看 / 怎么排查' }, h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } }, h('button', {
+            }, '刷新'), h('span', { className: 'd' }, '新的在前；文件里只留最近 200 条（环形），这页显示 50 条。只有 blocked 的行能放行；放行中途中断超过 2 分钟的 releasing 行可「重新放行」。'))), h(Sec, { n: '05', title: '在哪儿看 / 怎么排查' }, h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } }, h('button', {
                 type: 'button', className: 'roost-btn',
                 onClick: () => { if (setTab)
                     setTab('config'); },
@@ -26383,13 +27612,8 @@ window.__ModuleLoader__.load({
                     /**
                      * ONNX 状态并进来单独用（不塞 st.runtimes——那是语音页只读展示）。
                      * onnx.status 失败不算墙：站点老版本可能没这个 op，不影响功能包页。
-                     * extRuntimes 是扩展自管运行时（只读）；老宿主没这个字段时按空数组处理。
                      */
-                    setSt({
-                        ...r,
-                        extRuntimes: Array.isArray(r?.extRuntimes) ? r.extRuntimes : [],
-                        onnx: ox && ox.ok !== false ? ox : null,
-                    });
+                    setSt({ ...r, onnx: ox && ox.ok !== false ? ox : null });
                     setErr('');
                 }
                 catch (e) {
@@ -26572,20 +27796,6 @@ window.__ModuleLoader__.load({
                     }, '卸载')
                     : null));
             };
-            /** 扩展自管运行时（只读）：缺失 / 脏数据都按空数组处理，不能把功能包页带崩 */
-            const extRuntimes = Array.isArray(st.extRuntimes) ? st.extRuntimes : [];
-            const hasExtRuntimes = extRuntimes.length > 0;
-            const fmtSize = (n) => {
-                if (typeof n !== 'number' || !Number.isFinite(n) || n < 0)
-                    return '';
-                if (n >= 1073741824)
-                    return `${(n / 1073741824).toFixed(1)} GB`;
-                if (n >= 1048576)
-                    return `${(n / 1048576).toFixed(1)} MB`;
-                if (n >= 1024)
-                    return `${(n / 1024).toFixed(1)} KB`;
-                return `${n} B`;
-            };
             return h('div', null, h(Sec, {
                 n: '01', title: '查找范围',
                 right: h('button', {
@@ -26618,39 +27828,9 @@ window.__ModuleLoader__.load({
                     type: 'button', className: 'roost-btn', onClick: () => setTab?.('express'),
                 }, '去语音页')))))
                 : null, 
-            /**
-             * 扩展运行时（只读）：扩展自己在 `<dataDir>/extension-data/<id>/runtime.json`
-             * 里声明，宿主只读展示（装/卸/修复回对应扩展面板）。没有扩展声明时不渲染这一块。
-             */
-            hasExtRuntimes
-                ? h(Sec, { n: '03', title: '扩展运行时（只读）' }, h('p', { style: { fontSize: 11.5, opacity: 0.6, margin: '0 0 8px', lineHeight: 1.7 } }, '扩展自己安装管理的运行环境（如翻唱扩展的 Python、引擎与模型）。这里只读展示；'
-                    + '装、卸、修复请回对应扩展的面板。'), extRuntimes.map((r) => {
-                    const pkgs = Array.isArray(r.packages) ? r.packages : [];
-                    const total = Number(r.componentCount) || pkgs.length;
-                    const sizeText = fmtSize(r.sizeBytes);
-                    return h('div', {
-                        key: r.id || r.extId,
-                        style: {
-                            border: '1px solid var(--border, rgba(128,128,128,.22))',
-                            borderRadius: 10, padding: '10px 12px', marginBottom: 8,
-                            display: 'flex', gap: 12, alignItems: 'flex-start', flexWrap: 'wrap',
-                        },
-                    }, h('div', { style: { flex: '1 1 320px', minWidth: 0 } }, h('div', { style: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' } }, h('b', { style: { fontSize: 13 } }, r.label || r.extId || r.id), h('span', {
-                        style: {
-                            fontSize: 11, padding: '1px 7px', borderRadius: 999,
-                            border: '1px solid var(--border, rgba(128,128,128,.3))',
-                            opacity: r.exists ? 0.95 : 0.55,
-                        },
-                    }, (r.exists ? '已安装' : '未安装') + (sizeText ? ` · ${sizeText}` : ''))), h('div', { style: { fontSize: 11, opacity: 0.6, marginTop: 3, wordBreak: 'break-all' } }, r.dir || ''), pkgs.length
-                        ? h('div', { style: { fontSize: 11, opacity: 0.6, marginTop: 3, wordBreak: 'break-all' } }, pkgs.join('、') + (total > pkgs.length ? ' …' : ''))
-                        : null, r.note
-                        ? h('div', { style: { fontSize: 11, opacity: 0.55, marginTop: 3 } }, r.note)
-                        : null));
-                }))
-                : null, 
             /** 本地 ONNX 能力：运行时 + 两个模型，各自安装/卸载/进度（不再误跳语音页） */
             st.onnx
-                ? h(Sec, { n: hasExtRuntimes ? '04' : '03', title: '本地智能（可选，按需安装）' }, h('p', { style: { fontSize: 11.5, opacity: 0.6, margin: '0 0 10px', lineHeight: 1.7 } }, '本地向量和重排的模型，不依赖任何外部 API。装好后到「记忆配置 → 召回预览与参数」'
+                ? h(Sec, { n: '03', title: '本地智能（可选，按需安装）' }, h('p', { style: { fontSize: 11.5, opacity: 0.6, margin: '0 0 10px', lineHeight: 1.7 } }, '本地向量和重排的模型，不依赖任何外部 API。装好后到「记忆配置 → 召回预览与参数」'
                     + '打开「本地向量 / 本地重排」开关才生效（默认关，不开零影响）。'
                     + '运行时约 300 MB、embedding 模型约 450 MB、重排模型约 190 MB，按需装。'), onnxRow('onnx-runtime', 'ONNX 运行时', '推理引擎，两个本地模型的共同前置', st.onnx, { install: 'onnx.install', cancel: 'onnx.cancel', uninstall: 'onnx.uninstall' }), onnxRow('onnx-embed', '本地 embedding 模型（e5-small）', '中文向量；装好后在「记忆配置」开本地向量开关', st.onnx.model, { install: 'onnx.modelInstall', cancel: 'onnx.modelCancel', uninstall: 'onnx.modelUninstall' }), onnxRow('onnx-rerank', '本地重排模型（hs-rerank-1）', 'cross-encoder；装好后在「记忆配置」开本地重排开关', st.onnx.rerankModel, { install: 'onnx.rerankInstall', cancel: 'onnx.rerankCancel', uninstall: 'onnx.rerankUninstall' }))
                 : null, ...DEP_GROUPS.filter(([g]) => (groups[g] || []).length).map(([g, label, hint], i) => {
@@ -26658,7 +27838,7 @@ window.__ModuleLoader__.load({
                 const missing = list.filter(([, p]) => !p.found).map(([n]) => n);
                 return h(Sec, {
                     key: g,
-                    n: String(i + (hasExtRuntimes ? 5 : 4)).padStart(2, '0'),
+                    n: String(i + 4).padStart(2, '0'),
                     title: label,
                     right: missing.length
                         ? h('button', {
@@ -27831,6 +29011,270 @@ window.__ModuleLoader__.load({
          *  `DEFAULTS` + `JSON_SECTIONS`，还会让 JSON 编辑器多一段给人手改坏）。 */
         const UI_PREF_KEY = 'roost.ui.v1';
         /**
+         * U65 B2 页签重命名：只改导航显示名，不改 TABS.id / 路由 / 权限。
+         * 独立键 `roost.ui.labels.v1`，不动 `roost.ui.v1` 的 6 字段形状。
+         */
+        const UI_LABELS_KEY = 'roost.ui.labels.v1';
+        const TAB_LABEL_MAX = 12;
+        const TAB_LABEL_MAX_ENTRIES = 64;
+        const TAB_LABEL_MAX_BYTES = 2048;
+        const TAB_LABEL_RESERVED = ['（已隐藏）', '（已固定）', '（固定）'];
+        const TAB_LABEL_BAD_CHAR = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/;
+        const hasOwn = (obj, key) => Boolean(obj) && typeof obj === 'object'
+            && Object.prototype.hasOwnProperty.call(obj, key);
+        /** 可改名范围：TABS 静态页 + 运行时 ext:<id>；context/setup 历史隐藏页不提供。 */
+        const isRenameableTabId = (id) => typeof id === 'string'
+            && (TABS.some(([x]) => x === id) || /^ext:[A-Za-z0-9_-]+$/.test(id));
+        const defaultStaticTabLabel = (id) => {
+            const hit = TABS.find(([x]) => x === id);
+            if (hit)
+                return hit[1];
+            if (id === 'context')
+                return '上下文';
+            if (id === 'setup')
+                return '接入';
+            return '';
+        };
+        /** 校验显示名：≤12 Unicode 码点；trim；空/换行拒绝；控制符/bidi 拒绝；保留后缀拒绝。 */
+        function sanitizeTabLabel(raw) {
+            if (typeof raw !== 'string')
+                return { ok: false, value: '', reason: 'empty' };
+            if (TAB_LABEL_BAD_CHAR.test(raw))
+                return { ok: false, value: '', reason: 'bad-char' };
+            const trimmed = raw.trim();
+            if (!trimmed)
+                return { ok: false, value: '', reason: 'empty' };
+            const collapsed = trimmed.replace(/\s+/g, ' ');
+            if (TAB_LABEL_RESERVED.some((word) => collapsed.includes(word))) {
+                return { ok: false, value: '', reason: 'reserved' };
+            }
+            if ([...collapsed].length > TAB_LABEL_MAX)
+                return { ok: false, value: '', reason: 'too-long' };
+            return { ok: true, value: collapsed, reason: '' };
+        }
+        const jsonByteLength = (value) => {
+            const text = typeof value === 'string' ? value : JSON.stringify(value);
+            try {
+                return new TextEncoder().encode(text).length;
+            }
+            catch {
+                return text.length * 3;
+            }
+        };
+        function normalizeTabLabels(rawMap) {
+            const out = {};
+            if (!rawMap || typeof rawMap !== 'object' || Array.isArray(rawMap))
+                return out;
+            let count = 0;
+            for (const key of Object.keys(rawMap)) {
+                if (count >= TAB_LABEL_MAX_ENTRIES)
+                    break;
+                if (!isRenameableTabId(key))
+                    continue;
+                const res = sanitizeTabLabel(rawMap[key]);
+                if (!res.ok)
+                    continue;
+                const def = defaultStaticTabLabel(key);
+                if (def && res.value === def)
+                    continue;
+                const probe = { ...out, [key]: res.value };
+                if (jsonByteLength(JSON.stringify({ v: 1, labels: probe })) > TAB_LABEL_MAX_BYTES)
+                    continue;
+                out[key] = res.value;
+                count += 1;
+            }
+            return out;
+        }
+        /**
+         * U65 B3 页签固定（固定到组顶）：独立键、集合语义，不写 `roost.ui.v1`
+         * （后者的 6 字段整对象被 `appearance-preview.test.js` 锁死；旧版本回退时
+         * 也不会被旧代码的 `writeUiPref` 抹掉）。
+         *
+         * 只允许静态 `TABS` 页与运行时扩展页 `ext:<id>`；`context`/`setup` 历史隐藏页
+         * 不参与固定（它们不在分组导航里）。固定块内顺序仍由既有 `orderTabs`
+         * （`uiPref.order` + 组声明序）决定，pinned 只决定「谁进固定块」，不做第二套
+         * 顺序源。坏 JSON / 错版本 / 非数组一律回落空；落盘前校验 ≤64 条且序列化
+         * ≤2048 字节（UTF-8）。
+         */
+        const PINS_KEY = 'roost.ui.pins.v1';
+        const PINS_MAX = 64;
+        const PINS_MAX_BYTES = 2048;
+        const PINNABLE_EXT_RE = /^ext:[A-Za-z0-9_-]+$/;
+        const isPinnableTabId = (id) => typeof id === 'string'
+            && (TABS.some(([x]) => x === id) || PINNABLE_EXT_RE.test(id));
+        function utf8ByteLength(s) {
+            let n = 0;
+            for (const ch of String(s ?? '')) {
+                const cp = ch.codePointAt(0);
+                n += cp <= 0x7f ? 1 : cp <= 0x7ff ? 2 : cp <= 0xffff ? 3 : 4;
+            }
+            return n;
+        }
+        function normalizePinnedIds(list) {
+            const out = [];
+            const seen = new Set();
+            if (!Array.isArray(list))
+                return out;
+            for (const id of list) {
+                if (out.length >= PINS_MAX)
+                    break;
+                if (typeof id !== 'string' || !isPinnableTabId(id) || seen.has(id))
+                    continue;
+                const next = out.concat([id]);
+                if (utf8ByteLength(JSON.stringify({ v: 1, pinned: next })) > PINS_MAX_BYTES)
+                    break;
+                seen.add(id);
+                out.push(id);
+            }
+            return out;
+        }
+        function readTabLabels() {
+            let raw = null;
+            try {
+                raw = JSON.parse(localStorage.getItem(UI_LABELS_KEY) || 'null');
+            }
+            catch {
+                return {};
+            }
+            if (!raw || typeof raw !== 'object' || Array.isArray(raw) || raw.v !== 1)
+                return {};
+            if (!raw.labels || typeof raw.labels !== 'object' || Array.isArray(raw.labels))
+                return {};
+            return normalizeTabLabels(raw.labels);
+        }
+        function writeTabLabels(labels) {
+            const normalized = normalizeTabLabels(labels);
+            try {
+                if (!Object.keys(normalized).length) {
+                    if (typeof localStorage.removeItem === 'function')
+                        localStorage.removeItem(UI_LABELS_KEY);
+                    else
+                        localStorage.setItem(UI_LABELS_KEY, JSON.stringify({ v: 1, labels: {} }));
+                    return true;
+                }
+                const text = JSON.stringify({ v: 1, labels: normalized });
+                if (jsonByteLength(text) > TAB_LABEL_MAX_BYTES)
+                    return false;
+                localStorage.setItem(UI_LABELS_KEY, text);
+                return true;
+            }
+            catch {
+                return false;
+            }
+        }
+        function setTabLabel(labels, id, value, defaultLabel) {
+            const key = String(id == null ? '' : id);
+            const base = labels && typeof labels === 'object' && !Array.isArray(labels) ? labels : {};
+            if (!isRenameableTabId(key))
+                return base;
+            const cur = hasOwn(base, key) ? base[key] : undefined;
+            const def = defaultLabel === undefined ? defaultStaticTabLabel(key) : String(defaultLabel);
+            if (value === undefined || value === null || (typeof value === 'string' && !value.trim())) {
+                if (cur === undefined)
+                    return base;
+                const next = { ...base };
+                delete next[key];
+                return next;
+            }
+            if (typeof value !== 'string')
+                return base;
+            const res = sanitizeTabLabel(value);
+            if (!res.ok)
+                return base;
+            if (def && res.value === def) {
+                if (cur === undefined)
+                    return base;
+                const next = { ...base };
+                delete next[key];
+                return next;
+            }
+            if (cur === res.value)
+                return base;
+            return { ...base, [key]: res.value };
+        }
+        function tabDisplayName(id, defaultLabel, labels) {
+            const key = String(id == null ? '' : id);
+            const fallback = String(defaultLabel == null ? key : defaultLabel);
+            if (!isRenameableTabId(key))
+                return fallback;
+            if (!labels || typeof labels !== 'object' || Array.isArray(labels))
+                return fallback;
+            if (!hasOwn(labels, key))
+                return fallback;
+            const res = sanitizeTabLabel(labels[key]);
+            return res.ok ? res.value : fallback;
+        }
+        function hasCustomTabLabel(id, defaultLabel, labels) {
+            const key = String(id == null ? '' : id);
+            if (!labels || typeof labels !== 'object' || Array.isArray(labels))
+                return false;
+            if (!hasOwn(labels, key))
+                return false;
+            const res = sanitizeTabLabel(labels[key]);
+            return res.ok && res.value !== String(defaultLabel == null ? '' : defaultLabel);
+        }
+        /** 读固定清单：坏入口/坏版本/超长原文 fail-safe 回空；结果保证 ≤64 且 ≤2048 字节 */
+        function readTabPins() {
+            const empty = { pinned: [] };
+            let text = null;
+            try {
+                text = localStorage.getItem(PINS_KEY);
+            }
+            catch {
+                return empty;
+            }
+            if (!text || utf8ByteLength(text) > PINS_MAX_BYTES)
+                return empty;
+            let raw = null;
+            try {
+                raw = JSON.parse(text);
+            }
+            catch {
+                return empty;
+            }
+            if (!raw || typeof raw !== 'object' || Array.isArray(raw) || raw.v !== 1)
+                return empty;
+            return { pinned: normalizePinnedIds(raw.pinned) };
+        }
+        /** 写固定清单（仅显式用户动作调用）：失败返回 false，不抛；写盘内容始终过上限 */
+        function writeTabPins(pins) {
+            const raw = Array.isArray(pins) ? pins : (pins && Array.isArray(pins.pinned) ? pins.pinned : []);
+            const text = JSON.stringify({ v: 1, pinned: normalizePinnedIds(raw) });
+            if (utf8ByteLength(text) > PINS_MAX_BYTES)
+                return false;
+            try {
+                localStorage.setItem(PINS_KEY, text);
+                return true;
+            }
+            catch {
+                return false;
+            }
+        }
+        /** 切换固定（纯函数，返回新数组）：集合语义去重保留首次；非法 id / 满额不动 */
+        function togglePin(pins, id) {
+            const raw = Array.isArray(pins) ? pins : (pins && Array.isArray(pins.pinned) ? pins.pinned : []);
+            const cur = normalizePinnedIds(raw);
+            if (typeof id !== 'string' || !isPinnableTabId(id))
+                return cur;
+            if (cur.includes(id))
+                return cur.filter((x) => x !== id);
+            return normalizePinnedIds(cur.concat([id]));
+        }
+        /** 稳定分区（纯函数，不改入参）：固定成员在前、其余在后，各自保持 ids 原相对顺序 */
+        function applyPinnedOrder(ids, pinnedSet) {
+            const list = Array.isArray(ids) ? ids.slice() : [];
+            const set = pinnedSet instanceof Set
+                ? pinnedSet
+                : new Set(Array.isArray(pinnedSet) ? pinnedSet : []);
+            if (!set.size)
+                return list;
+            const head = [];
+            const tail = [];
+            for (const id of list)
+                (set.has(id) ? head : tail).push(id);
+            return head.concat(tail);
+        }
+        /**
          * 读偏好：**逐字段校验，坏字段丢字段**。
          *
          * 不整份拒绝的理由：用户手改 JSON 时最容易错一个逗号或一个引号，
@@ -27850,6 +29294,117 @@ window.__ModuleLoader__.load({
             const n = Number(v?.alpha);
             const alpha = Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : 50;
             return { color, alpha };
+        }
+        /**
+         * U65-2 外观预览：根节点自管的 3 个变量与 2 个类（`applyPreviewToRoot` 只碰这些）。
+         * `appearanceVarsOf` 的输出与改造前 RoostPage 的 rootStyle/rootClass 逐字节一致。
+         */
+        const APPEARANCE_VAR_KEYS = Object.freeze(['--roost-accent', '--roost-accent-light', '--roost-card-fill']);
+        const APPEARANCE_CLASS_KEYS = Object.freeze(['no-anim', 'card-transparent']);
+        /**
+         * 卡片底色公式（唯一一份）：透明度越高越透明，CSS 拼的是不透明度。
+         * 跟随主题时强调色以默认 50% 不透明度时的 4% 为基准按比例缩放；
+         * 全透明直接给 transparent，避免浮点残留。颜色已由 readCardBg 限定为 hex。
+         */
+        function cardFillOf(cardBg) {
+            const cardPref = readCardBg(cardBg);
+            const opacity = 100 - cardPref.alpha;
+            const fill = cardPref.alpha === 100
+                ? 'transparent'
+                : cardPref.color
+                    ? `color-mix(in srgb, ${cardPref.color} ${opacity}%, transparent)`
+                    : `color-mix(in srgb,var(--accent) ${Math.round(8 * opacity) / 100}%,color-mix(in srgb,var(--dsw-alias-bg-l1, color-mix(in srgb,currentColor 5%,transparent)) ${opacity}%,transparent))`;
+            return { cardPref, fill };
+        }
+        /** 预览卡/根节点共用的外观变量与类增量；不传 enabled 项，默认全空 */
+        function appearanceVarsOf(pref, opts = null) {
+            const p = pref && typeof pref === 'object' ? pref : {};
+            const accent = accentOf(p.accent);
+            const { cardPref, fill: cardFill } = cardFillOf(p.cardBg);
+            const style = {};
+            if (accent.dark) {
+                style['--roost-accent'] = accent.dark;
+                style['--roost-accent-light'] = accent.light;
+            }
+            /** 默认值（跟随主题 + 50%）不注入，让顶部 CSS 的 --card-fill 独自兜底 */
+            if (cardPref.color || cardPref.alpha !== 50)
+                style['--roost-card-fill'] = cardFill;
+            const classes = [];
+            if (p.anim === false)
+                classes.push('no-anim');
+            if (cardPref.alpha === 100)
+                classes.push('card-transparent');
+            const base = opts && opts.baseStyle && typeof opts.baseStyle === 'object' ? opts.baseStyle : null;
+            return { style: base ? { ...base, ...style } : style, classes };
+        }
+        /**
+         * 直接向根节点增删自己管理的 3 个变量与 2 个类：
+         * 不动宿主令牌/其他内联样式；无 DOM / rootEl 为空时静默跳过不抛。
+         */
+        function applyPreviewToRoot(rootEl, vars, classes) {
+            if (!rootEl)
+                return;
+            try {
+                const style = rootEl.style;
+                if (style) {
+                    const set = (k, v) => {
+                        if (typeof style.setProperty === 'function')
+                            style.setProperty(k, v);
+                        else
+                            style[k] = v;
+                    };
+                    const del = (k) => {
+                        if (typeof style.removeProperty === 'function')
+                            style.removeProperty(k);
+                        else if (typeof style.setProperty === 'function')
+                            style.setProperty(k, '');
+                        else {
+                            try {
+                                delete style[k];
+                            }
+                            catch {
+                                style[k] = '';
+                            }
+                        }
+                    };
+                    const next = vars && typeof vars === 'object' ? vars : {};
+                    for (const k of APPEARANCE_VAR_KEYS) {
+                        if (Object.prototype.hasOwnProperty.call(next, k) && next[k] != null && next[k] !== '')
+                            set(k, String(next[k]));
+                        else
+                            del(k);
+                    }
+                }
+                const want = new Set((Array.isArray(classes) ? classes : []).filter((c) => APPEARANCE_CLASS_KEYS.includes(c)));
+                const cl = rootEl.classList;
+                if (cl && typeof cl.add === 'function' && typeof cl.remove === 'function') {
+                    const add = APPEARANCE_CLASS_KEYS.filter((c) => want.has(c));
+                    const remove = APPEARANCE_CLASS_KEYS.filter((c) => !want.has(c));
+                    if (add.length)
+                        cl.add(...add);
+                    if (remove.length)
+                        cl.remove(...remove);
+                }
+                else if (typeof rootEl.className === 'string' || rootEl.className == null) {
+                    const cur = String(rootEl.className || '').split(/\s+/).filter(Boolean);
+                    const out = cur.filter((c) => !APPEARANCE_CLASS_KEYS.includes(c));
+                    for (const c of APPEARANCE_CLASS_KEYS)
+                        if (want.has(c))
+                            out.push(c);
+                    rootEl.className = out.join(' ');
+                }
+            }
+            catch { /* 无 DOM / 假 React 测试环境静默跳过 */ }
+        }
+        /** 卡片背景局部合并：与 readCardBg 同口径（hex 白名单、alpha 取整夹 0–100） */
+        function mergeCardBg(base, patch) {
+            const cur = readCardBg(base);
+            const p = patch && typeof patch === 'object' ? patch : {};
+            const has = (k) => Object.prototype.hasOwnProperty.call(p, k);
+            return readCardBg({
+                color: has('color') ? p.color : cur.color,
+                alpha: has('alpha') ? p.alpha : cur.alpha,
+            });
         }
         /** 扩展自带页面是否跟随面板主题：默认关，存量页面样式一个不动 */
         const readExtTheme = (v) => v === true;
@@ -27890,6 +29445,10 @@ window.__ModuleLoader__.load({
             }
             catch { /* 存不了就只活这一页 */ }
         }
+        /** 恢复默认用的全新 6 字段对象（与 readUiPref 的 empty 同形状，不改持久化口径） */
+        const defaultUiPrefs = () => ({
+            hidden: [], order: {}, accent: 'host', anim: true, cardBg: { color: '', alpha: 50 }, extTheme: false,
+        });
         /**
          * 要隐藏哪些页。**返回"要藏的"集合**，名字按语义取（旧方案曾叫
          * `visibleTabIds` 却返回隐藏集，容易写反，这里改掉）。
@@ -27928,6 +29487,380 @@ window.__ModuleLoader__.load({
                     return pa - pb;
                 return g.tabs.indexOf(a) - g.tabs.indexOf(b);
             });
+        }
+        /**
+         * 组内上移 / 下移一位：以「当前可见顺序」为基准重写这一组的 order，隐藏页接在后面。
+         *
+         * 个性化页的 ↑↓ 与导航右键菜单共用这一份（单一实现，防两处规则漂移）：
+         * 到边界（首位上移 / 末位下移 / 不在本组）**不动并返回原引用**，
+         * 便于调用方与测试直接判 `=== prefs`。
+         *
+         * U65 B3：第 6 参 `pinnedSet` 可选——不传/null 时逐字等价旧实现；
+         * 传入时显示序 = `applyPinnedOrder(可见序)`，固定块与非固定块各自为连续段，
+         * 只能与同段相邻项交换（未固定不能越过固定块，固定不能换进非固定区），
+         * 到段边界同样返回原引用。写回的 order 结构仍是「可见新序 + 其余接后」。
+         */
+        function moveTabInGroup(prefs, group, groupIds, id, dir, pinnedSet = null) {
+            if (!prefs || !group || !Array.isArray(groupIds))
+                return prefs;
+            const step = dir < 0 ? -1 : dir > 0 ? 1 : 0;
+            if (!step)
+                return prefs;
+            const h = new Set(prefs.hidden || []);
+            const vis = orderTabs(group, groupIds.filter((x) => !h.has(x)), prefs);
+            const pins = pinnedSet instanceof Set
+                ? pinnedSet
+                : (Array.isArray(pinnedSet) ? new Set(pinnedSet) : null);
+            const shown = pins ? applyPinnedOrder(vis, pins) : vis;
+            const i = shown.indexOf(id);
+            const j = i + step;
+            if (i < 0 || j < 0 || j >= shown.length)
+                return prefs;
+            if (pins && pins.has(id) !== pins.has(shown[j]))
+                return prefs;
+            const next = shown.slice();
+            next.splice(i, 1);
+            next.splice(j, 0, id);
+            const rest = groupIds.filter((x) => !next.includes(x));
+            return { ...prefs, order: { ...(prefs.order || {}), [group.id]: next.concat(rest) } };
+        }
+        /**
+         * 导航右键菜单的项模型（纯函数，组件只按 id 分派动作）。
+         *
+         * - 可见当前页：refresh / up / down / copylink / opentab / rename / pin|unpin / hide / personalize；
+         * - 可见非当前页：不含 refresh（「仅当前页」）；
+         * - 隐藏页当前标记：unhide（若在 hidden）+ copylink / opentab + personalize（不提供刷新/固定/改名）；
+         * - 保护页（PROTECTED_TABS）：hide 保留但 disabled，reason 说明「恢复入口，不能隐藏」；
+         * - 单页组不出现 up/down，也未固定时不出现 pin；已固定恒可 unpin；
+         * - `pinned`（数组或 Set，可选）参与 up/down 的禁用边界——固定块与非固定块
+         *   各自连续，跨块方向 disabled 并写明原因；
+         * - context/setup 等不在分组里的历史页：copylink / opentab + 去个性化管理（不给改名/固定）。
+         *
+         * copylink / opentab 由 `buildPanelLink(tabId, loc)` 决定可用性：不可链接
+         * （扩展页、未知/空 tab、缺 loc、opaque origin）仍显示但 disabled 带 reason；
+         * rename 仅对可改名页（静态 TABS 与 ext:<id>，不含 context/setup）出现。
+         * 一级分组菜单见 `groupMenuItemsOf`。
+         */
+        function navMenuItemsOf({ tabId, groupId, prefs, groupTabs, activeTab, loc, pinned = null } = {}) {
+            const id = String(tabId || '');
+            const linkItemsOf = () => {
+                const built = buildPanelLink(id, loc);
+                const code = built.ok ? '' : built.reason;
+                const reason = built.ok ? '' : linkReasonText(code);
+                return [
+                    {
+                        id: 'copylink', label: '复制链接', disabled: !built.ok, reason, code,
+                        hint: '只复制页面链接，不带当前子页签/筛选',
+                    },
+                    {
+                        id: 'opentab', label: '在新标签页打开', disabled: !built.ok, reason, code,
+                        hint: '尽力而为：DSH 侧栏槽位可能不承载新窗口；失败可改用「复制链接」',
+                    },
+                ];
+            };
+            const hiddenList = Array.isArray(prefs?.hidden) ? prefs.hidden : [];
+            const isHidden = hiddenList.includes(id);
+            if (isHidden) {
+                return [
+                    { id: 'unhide', label: '恢复显示', disabled: false, reason: '' },
+                    ...linkItemsOf(),
+                    { id: 'personalize', label: '去个性化管理', disabled: false, reason: '' },
+                ];
+            }
+            const vis = (Array.isArray(groupTabs) ? groupTabs : [])
+                .map((x) => (Array.isArray(x) ? x[0] : (x && typeof x === 'object' ? x.id : x)))
+                .filter((x) => typeof x === 'string');
+            const pinSet = pinned instanceof Set
+                ? pinned
+                : new Set(Array.isArray(pinned) ? pinned : []);
+            const isPinned = pinSet.has(id);
+            const shown = applyPinnedOrder(vis, pinSet);
+            const idx = shown.indexOf(id);
+            if (idx < 0) {
+                return [
+                    ...linkItemsOf(),
+                    { id: 'personalize', label: '去个性化管理', disabled: false, reason: '' },
+                ];
+            }
+            const items = [];
+            if (activeTab === id)
+                items.push({ id: 'refresh', label: '刷新此页', disabled: false, reason: '' });
+            if (vis.length > 1) {
+                const prevPinned = idx > 0 && pinSet.has(shown[idx - 1]);
+                const nextPinned = idx < shown.length - 1 && pinSet.has(shown[idx + 1]);
+                const upBlocked = idx <= 0 || (!isPinned && prevPinned);
+                const upReason = idx <= 0
+                    ? (isPinned ? '固定区内已在最前' : '已在组内可见首位')
+                    : (!isPinned && prevPinned ? '上面是固定页签' : '');
+                const downBlocked = idx >= shown.length - 1 || (isPinned && !nextPinned);
+                const downReason = idx >= shown.length - 1
+                    ? (isPinned ? '固定区内已在最后' : '已在组内可见末位')
+                    : (isPinned && !nextPinned ? '下面是未固定页签' : '');
+                items.push({ id: 'up', label: '上移', disabled: upBlocked, reason: upReason });
+                items.push({ id: 'down', label: '下移', disabled: downBlocked, reason: downReason });
+            }
+            items.push(...linkItemsOf());
+            if (isRenameableTabId(id)) {
+                items.push({ id: 'rename', label: '重命名…', disabled: false, reason: '' });
+            }
+            if (isPinned) {
+                items.push({ id: 'unpin', label: '取消固定', disabled: false, reason: '' });
+            }
+            else if (vis.length > 1) {
+                items.push({ id: 'pin', label: '固定到组顶', disabled: false, reason: '' });
+            }
+            const prot = PROTECTED_TABS.includes(id);
+            items.push({
+                id: 'hide', label: '隐藏此页', disabled: prot,
+                reason: prot ? '恢复入口，不能隐藏' : '',
+            });
+            items.push({ id: 'personalize', label: '去个性化管理', disabled: false, reason: '' });
+            return items;
+        }
+        /**
+         * 一级分组右键菜单项模型（U65 B3，纯函数）：全部复用既有 `uiPref.order` /
+         * `uiPref.hidden` 字段，零新持久化键。
+         *
+         * - `manage`「去个性化管理本组」：总可用；
+         * - `resetOrder`「重置本组顺序」：仅当 `order[groupId]` 非空时可用，动作只删该组键；
+         * - `hideGroup`「隐藏本组页签」：`hideable` = 组内当前可见非保护页；
+         *   为空则禁用；若全部可见页都可隐藏（隐藏后本组将从导航消失）`willVanish=true`
+         *   ——组件先走 `ConfirmModal` 确认。保护页（PROTECTED_TABS）永不纳入。
+         * - `pinned` 仅为签名对齐保留：整组隐藏保留固定成员关系（隐藏优先），
+         *   不改变本菜单可用性。
+         */
+        function groupMenuItemsOf({ group, prefs, groupTabs, pinned = null } = {}) {
+            void pinned;
+            const g = group && typeof group === 'object' ? group : {};
+            const tabs = (Array.isArray(groupTabs) ? groupTabs : [])
+                .map((x) => (Array.isArray(x) ? x[0] : (x && typeof x === 'object' ? x.id : x)))
+                .filter((x) => typeof x === 'string');
+            const order = prefs && prefs.order && Array.isArray(prefs.order[g.id]) ? prefs.order[g.id] : [];
+            const hideable = tabs.filter((id) => !PROTECTED_TABS.includes(id));
+            const count = hideable.length;
+            return [
+                { id: 'manage', label: '去个性化管理本组', disabled: false, reason: '' },
+                {
+                    id: 'resetOrder', label: '重置本组顺序', disabled: order.length === 0,
+                    reason: order.length === 0 ? '本组尚未自定义顺序' : '',
+                },
+                {
+                    id: 'hideGroup', label: '隐藏本组页签', disabled: count === 0,
+                    reason: count === 0 ? '本组没有可隐藏的页签' : '',
+                    count, willVanish: count > 0 && count === tabs.length,
+                },
+            ];
+        }
+        /**
+         * 右键菜单视口定位（纯函数）：point（鼠标 clientX/clientY）或 rect（键盘触发的
+         * getBoundingClientRect）→ `{ left, top }`。靠右先翻到锚点左侧/右对齐，靠下翻到
+         * 锚点上方，最后统一夹进视口内边距 8px；窄容器里也不会溢出到屏幕外。
+         */
+        function menuPos(anchor, menuH, menuW, viewport) {
+            const M = 8;
+            const vw = Math.max(0, Number(viewport?.width) || 0);
+            const vh = Math.max(0, Number(viewport?.height) || 0);
+            const mw = Math.max(0, Number(menuW) || 0);
+            const mh = Math.max(0, Number(menuH) || 0);
+            const a = anchor && typeof anchor === 'object' ? anchor : {};
+            const isRect = typeof a.left === 'number' || typeof a.bottom === 'number'
+                || typeof a.right === 'number' || typeof a.top === 'number';
+            let x = isRect ? (Number(a.left) || 0) : (Number(a.x) || 0);
+            let y = isRect ? ((Number(a.bottom) || 0) + 2) : (Number(a.y) || 0);
+            if (vw > 0) {
+                if (x + mw > vw - M) {
+                    x = isRect ? ((Number(a.right) || 0) - mw) : (x - mw);
+                }
+                x = Math.max(M, Math.min(x, Math.max(M, vw - mw - M)));
+            }
+            if (vh > 0) {
+                if (y + mh > vh - M) {
+                    y = isRect ? ((Number(a.top) || 0) - 2 - mh) : (y - mh);
+                }
+                y = Math.max(M, Math.min(y, Math.max(M, vh - mh - M)));
+            }
+            return { left: Math.round(x), top: Math.round(y) };
+        }
+        /**
+         * U65 B1：页签链接动作（复制链接 / 在新标签页打开）——纯函数，导出给单测。
+         *
+         * 设计约束（208 §1.2/§1.3）：
+         *   · 只生成页面级深链：`origin + pathname + ?tab=<canonical>`，**丢掉原地址
+         *     的全部 search 与 hash**（原始 URL 可能带 token/session/code/rkey/openid 等）；
+         *   · 可链接白名单：KNOWN_TABS（含 context 等正式/隐藏页）但 setup 归一到 connect，
+         *     老频道 key（LEGACY_CH_TABS）归一到 ch-api；扩展页 `ext:<id>` 拒绝；
+         *   · 复制优先 navigator.clipboard，失败降级离屏 textarea + execCommand('copy')，
+         *     再失败给明确 toast，不抛；
+         *   · 新标签页打开只走 `win.open(url, '_blank', 'noopener,noreferrer')`，不改地址栏、
+         *     不写 roost.tab、不改当前 tab；失败由调用方降级复制。
+         */
+        const LINK_REASON_TEXT = {
+            'ext-not-linkable': '扩展页没有可独立打开的页面链接（ext-not-linkable）',
+            'unknown-tab': '未知页签，无法生成页面链接（unknown-tab）',
+            'empty-tab': '缺少页签标识（empty-tab）',
+            'no-location': '当前环境读不到页面地址（no-location）',
+            'opaque-origin': '当前页面不是 http(s) 地址，无法生成可复制链接（opaque-origin）',
+        };
+        function linkReasonText(reason) {
+            return LINK_REASON_TEXT[reason] || `无法生成页面链接（${reason || 'unknown'}）`;
+        }
+        /**
+         * 归一化可链接页签：`{ ok:true, tab }` 或 `{ ok:false, reason }`。
+         * `setup` 是整页/弹窗入口，链接指向同一份内容的 `connect`；老频道四 key → `ch-api`。
+         */
+        function normalizeLinkTab(tabId) {
+            if (typeof tabId !== 'string' || !tabId.trim())
+                return { ok: false, reason: 'empty-tab' };
+            const raw = tabId.trim();
+            if (raw.startsWith('ext:'))
+                return { ok: false, reason: 'ext-not-linkable' };
+            if (raw === 'setup')
+                return { ok: true, tab: 'connect' };
+            const canonical = Object.prototype.hasOwnProperty.call(LEGACY_CH_TABS, raw)
+                ? 'ch-api'
+                : raw;
+            if (KNOWN_TABS.includes(canonical))
+                return { ok: true, tab: canonical };
+            return { ok: false, reason: 'unknown-tab' };
+        }
+        /**
+         * 构造页面级深链：严格 `${origin}${pathname || '/'}?tab=${encodeURIComponent(tab)}`。
+         * 原地址的查询串与 hash 一个字节都不进结果；opaque origin（`'null'`）拒绝。
+         */
+        function buildPanelLink(tabId, loc) {
+            const norm = normalizeLinkTab(tabId);
+            if (!norm.ok)
+                return norm;
+            if (!loc || typeof loc !== 'object')
+                return { ok: false, reason: 'no-location' };
+            const rawOrigin = typeof loc.origin === 'string' ? loc.origin.trim() : '';
+            if (!rawOrigin)
+                return { ok: false, reason: 'no-location' };
+            if (rawOrigin === 'null')
+                return { ok: false, reason: 'opaque-origin' };
+            if (!/^https?:\/\/[^/?#\s]+$/i.test(rawOrigin))
+                return { ok: false, reason: 'opaque-origin' };
+            const rawPath = typeof loc.pathname === 'string' && loc.pathname ? loc.pathname : '/';
+            /** pathname 正常不带 ?/#；即便测试/异常值带了，也绝不借道注入查询或 hash */
+            const pathOnly = rawPath.split(/[?#]/)[0] || '/';
+            const pathname = pathOnly.startsWith('/') ? pathOnly : '/' + pathOnly;
+            return { ok: true, url: `${rawOrigin}${pathname}?tab=${encodeURIComponent(norm.tab)}` };
+        }
+        /**
+         * 把页面深链写入剪贴板：clipboard API → 离屏 textarea + execCommand('copy') 降级。
+         * env 可注入 `{ navigator, document, toast }`（Node 单测）；不读剪贴板，不抛异常。
+         */
+        async function copyPanelLink(url, env = {}) {
+            const toast = env && typeof env.toast === 'function' ? env.toast : null;
+            const hasOwn = (k) => env && Object.prototype.hasOwnProperty.call(env, k);
+            const nav = hasOwn('navigator') ? env.navigator : (typeof navigator !== 'undefined' ? navigator : null);
+            const doc = hasOwn('document') ? env.document : (typeof document !== 'undefined' ? document : null);
+            const text = String(url == null ? '' : url);
+            let ok = false;
+            let method = 'none';
+            try {
+                const clip = nav && nav.clipboard;
+                if (clip && typeof clip.writeText === 'function') {
+                    await clip.writeText(text);
+                    ok = true;
+                    method = 'clipboard';
+                }
+            }
+            catch { /* 降级到旧式 textarea 复制 */ }
+            if (!ok && doc && typeof doc.createElement === 'function') {
+                let ta = null;
+                try {
+                    ta = doc.createElement('textarea');
+                    if (ta) {
+                        ta.value = text;
+                        if (typeof ta.setAttribute === 'function')
+                            ta.setAttribute('readonly', 'readonly');
+                        if (ta.style) {
+                            ta.style.position = 'fixed';
+                            ta.style.left = '-9999px';
+                            ta.style.top = '0';
+                            ta.style.opacity = '0';
+                        }
+                        const parent = doc.body || doc.documentElement || null;
+                        if (parent && typeof parent.appendChild === 'function')
+                            parent.appendChild(ta);
+                        if (typeof ta.select === 'function')
+                            ta.select();
+                        if (typeof doc.execCommand === 'function' && doc.execCommand('copy')) {
+                            ok = true;
+                            method = 'exec';
+                        }
+                    }
+                }
+                catch { /* 两级都失败：走明确失败提示 */ }
+                finally {
+                    try {
+                        if (ta) {
+                            if (ta.parentNode && typeof ta.parentNode.removeChild === 'function')
+                                ta.parentNode.removeChild(ta);
+                            else if (typeof ta.remove === 'function')
+                                ta.remove();
+                        }
+                    }
+                    catch { /* 清理失败不影响结果 */ }
+                }
+            }
+            if (toast) {
+                try {
+                    toast(ok ? '链接已复制' : '复制失败：请手动复制页面地址并加上 ?tab=…');
+                }
+                catch { /* toast 回调异常不外抛 */ }
+            }
+            return ok ? { ok: true, method } : { ok: false, method: 'none' };
+        }
+        /**
+         * 尝试在新标签页打开：只调用 `win.open(url, '_blank', 'noopener,noreferrer')`。
+         * 返回值 `popup = result === null` 仅作提示依据（带 noopener 时浏览器可能恒为 null）。
+         */
+        function openPanelLink(url, win, env = {}) {
+            const toast = env && typeof env.toast === 'function' ? env.toast : null;
+            let result = null;
+            let ok = false;
+            try {
+                if (win && typeof win.open === 'function') {
+                    result = win.open(String(url), '_blank', 'noopener,noreferrer');
+                    ok = true;
+                }
+            }
+            catch {
+                ok = false;
+            }
+            if (!ok)
+                return { ok: false };
+            if (toast) {
+                try {
+                    toast('已请求在新标签页打开；若没弹出，请允许弹窗或改用「复制链接」');
+                }
+                catch { /* toast 回调异常不外抛 */ }
+            }
+            return { ok: true, popup: result === null };
+        }
+        /** 取当前页面地址的最小副本（供菜单可用性 / 动作复用）；读不到返回 null */
+        function panelLocation() {
+            try {
+                const w = typeof window !== 'undefined' ? window : null;
+                const l = (w && w.location) ? w.location : (typeof location !== 'undefined' ? location : null);
+                if (!l)
+                    return null;
+                return { origin: String(l.origin || ''), pathname: String(l.pathname || '') };
+            }
+            catch {
+                return null;
+            }
+        }
+        /** 取注入的 window 供 openPanelLink 调用（Node 测试可换桩） */
+        function panelWindow() {
+            try {
+                return typeof window !== 'undefined' ? window : null;
+            }
+            catch {
+                return null;
+            }
         }
         /**
          * 两层导航：一级是分组（带图标），二级是组内页面。
@@ -28363,12 +30296,41 @@ window.__ModuleLoader__.load({
          * 所有状态都在 `RoostPage`（`uiPref` / `setPrefs`），本组件只负责画和改——
          * 放自己 state 里会出现「本页变了、导航和颜色没变」。
          */
-        function PersonalizeTab({ uiPref, setPrefs, toast, extPages = [] }) {
-            const [editGroup, setEditGroup] = useState('self');
+        function PersonalizeTab({ uiPref, setPrefs, toast, extPages = [], initialGroup = 'self', rootRef = null, tabLabels = {}, onRename = null, pinned = [], onTogglePin = null }) {
+            const [editGroup, setEditGroup] = useState(() => (NAV_GROUPS.some((x) => x.id === initialGroup) ? initialGroup : 'self'));
+            /** 去个性化管理：再次进入时同步到目标页所在组（不让 tabHint 变了还停在旧组） */
+            useEffect(() => {
+                if (initialGroup && NAV_GROUPS.some((x) => x.id === initialGroup))
+                    setEditGroup(initialGroup);
+            }, [initialGroup]);
+            /**
+             * 外观草稿（U65-2）：`null`=未改动；只活在本组件里，不写盘也不让 RoostPage 重渲染。
+             * 控件值读 `draft ?? uiPref`；预览直接写 `.roost-root` 的变量/类。
+             */
             const [draft, setDraft] = useState(null);
+            /** 导出/导入 JSON 的文本草稿（原 `draft` 改名，语义不变） */
+            const [jsonDraft, setJsonDraft] = useState(null);
+            const eff = draft ?? uiPref;
+            const dirty = draft !== null;
+            const committedRef = useRef(uiPref);
+            committedRef.current = uiPref;
+            /** 把根节点同步成给定偏好的外观（取消/卸载恢复已提交值，不是简单删键） */
+            const restoreRoot = (pref) => {
+                const v = appearanceVarsOf(pref);
+                applyPreviewToRoot(rootRef && rootRef.current, v.style, v.classes);
+            };
+            /** 外部（父级 setPrefs / 恢复默认 / 导入）改动 uiPref 后丢弃草稿并还原根节点 */
+            useEffect(() => {
+                setDraft(null);
+                restoreRoot(uiPref);
+            }, [uiPref]);
+            /** 切页/卸载：还原已提交外观，避免未应用变量泄漏到其他页 */
+            useEffect(() => () => { restoreRoot(committedRef.current); }, []);
             const g = NAV_GROUPS.find((x) => x.id === editGroup) || NAV_GROUPS[1];
             const hidden = new Set(uiPref.hidden || []);
-            const cardBg = readCardBg(uiPref.cardBg);
+            /** U65 B3：固定到组顶（独立 pins 键）；与导航共用同一 applyPinnedOrder 分区 */
+            const pinSet = new Set(Array.isArray(pinned) ? pinned : []);
+            const cardBg = readCardBg(eff.cardBg);
             /**
              * 当前的扩展页：按 `nav.group` 归到所属分组，和静态页一起排/一起藏。
              * 只认这一刻真实存在的扩展——偏好里卸载后残留的 `ext:*` 不会出现在列表里。
@@ -28376,32 +30338,56 @@ window.__ModuleLoader__.load({
             const groupExt = (Array.isArray(extPages) ? extPages : [])
                 .filter((p) => p && p.id && (navGroupOf(`ext:${p.id}`, extPages)?.id || '') === g.id)
                 .map((p) => [`ext:${p.id}`, String(p.nav?.label || p.name || p.id)]);
-            /** tab key → 显示名：扩展页用它自己声明的 label，不显示 `ext:xxx` 裸 key */
+            /** tab key → 显示名：扩展页用它自己声明的 label，不显示 `ext:xxx` 裸 key；自定义名优先 */
             const labelOf = (id) => {
                 const hit = groupExt.find(([x]) => x === id);
-                return hit ? hit[1] : tabLabel(id);
+                return tabDisplayName(id, hit ? hit[1] : tabLabel(id), tabLabels);
             };
             /** 本组全部页签：静态声明 + 扩展页；扩展页接在后面 */
             const groupIds = g.tabs.concat(groupExt.map(([id]) => id));
-            /** 每次改动都清掉 04 的草稿：否则先编辑过 textarea、再动 01/02/03，
+            /** 每次改动都清掉 04 的 JSON 草稿：否则先编辑过 textarea、再动 01/02/03，
              *  下面那段 JSON 会停在改之前的样子，用户以为没生效 */
-            const patch = (next) => { setDraft(null); setPrefs((prev) => ({ ...prev, ...next })); };
-            /** 上下移：以「当前可见顺序」为基准重写这一组的 order，隐藏页接在后面 */
-            const move = (id, dir) => {
+            const clearJsonDraft = () => { setJsonDraft(null); };
+            /**
+             * 外观改动（U65-2）：只更新本地草稿 + 直接写根节点预览，
+             * 不调用 setPrefs、不写 localStorage、不触发 RoostPage 重渲染。
+             */
+            const patchAppearance = (next) => {
+                const base = draft ?? uiPref;
+                const merged = { ...base, ...next };
+                if (next && Object.prototype.hasOwnProperty.call(next, 'cardBg')) {
+                    merged.cardBg = mergeCardBg(base.cardBg, next.cardBg);
+                }
+                setJsonDraft(null);
+                setDraft(merged);
+                const v = appearanceVarsOf(merged);
+                applyPreviewToRoot(rootRef && rootRef.current, v.style, v.classes);
+            };
+            /** 应用：把完整草稿一次提交给 RoostPage（写盘由父级 uiPref effect 做一次） */
+            const applyDraft = () => {
+                if (draft === null)
+                    return;
+                const next = draft;
+                setJsonDraft(null);
+                setPrefs(next);
                 setDraft(null);
-                setPrefs((prev) => {
-                    const h = new Set(prev.hidden || []);
-                    const vis = orderTabs(g, groupIds.filter((x) => !h.has(x)), prev);
-                    const i = vis.indexOf(id);
-                    const j = i + dir;
-                    if (i < 0 || j < 0 || j >= vis.length)
-                        return prev;
-                    const next = vis.slice();
-                    next.splice(i, 1);
-                    next.splice(j, 0, id);
-                    const rest = groupIds.filter((x) => !next.includes(x));
-                    return { ...prev, order: { ...(prev.order || {}), [g.id]: next.concat(rest) } };
-                });
+                restoreRoot(next);
+                toast('已应用');
+            };
+            /** 取消：丢弃草稿并把根节点恢复为**已提交** uiPref 的外观（不写盘） */
+            const cancelDraft = () => {
+                if (draft === null)
+                    return;
+                setDraft(null);
+                restoreRoot(uiPref);
+            };
+            /** 上下移：以「当前可见顺序」为基准重写这一组的 order，隐藏页接在后面。
+             *  U65 B3：固定分隔段共用 moveTabInGroup 第 6 参（固定只与固定换，非固定不能越过固定） */
+            const move = (id, dir) => {
+                clearJsonDraft();
+                setDraft(null);
+                restoreRoot(uiPref);
+                setPrefs((prev) => moveTabInGroup(prev, g, groupIds, id, dir, pinSet));
             };
             const toggleHidden = (id) => {
                 if (PROTECTED_TABS.includes(id)) {
@@ -28409,7 +30395,9 @@ window.__ModuleLoader__.load({
                     return;
                 }
                 const wasHidden = hidden.has(id);
+                clearJsonDraft();
                 setDraft(null);
+                restoreRoot(uiPref);
                 setPrefs((prev) => {
                     const cur = prev.hidden || [];
                     return { ...prev, hidden: wasHidden ? cur.filter((x) => x !== id) : [...cur, id] };
@@ -28420,14 +30408,17 @@ window.__ModuleLoader__.load({
                     : `「${labelOf(id)}」已从导航隐藏，Alt+K 还能找到`);
             };
             const resetAll = () => {
+                const defs = defaultUiPrefs();
+                setJsonDraft(null);
                 setDraft(null);
-                setPrefs({ hidden: [], order: {}, accent: 'host', anim: true, cardBg: { color: '', alpha: 50 }, extTheme: false });
-                toast('已恢复默认（只重置这一页的五项）');
+                setPrefs(defs);
+                restoreRoot(defs);
+                toast('已恢复默认（只重置这一页的五项；外观改动已重置）');
             };
             /** 导入：**逐字段校验，坏字段丢字段**，不整份拒绝 */
             const importJson = () => {
                 let raw = null;
-                const text = draft === null ? JSON.stringify(uiPref) : draft;
+                const text = jsonDraft === null ? JSON.stringify(uiPref) : jsonDraft;
                 try {
                     raw = JSON.parse(text);
                 }
@@ -28457,12 +30448,38 @@ window.__ModuleLoader__.load({
                 }
                 setPrefs(next);
                 setDraft(null);
+                setJsonDraft(null);
+                restoreRoot(next);
                 toast('已导入（坏字段会被丢掉，不会整份失败）');
             };
-            /* 组内列表：先按用户顺序排，再渲染每一行 */
-            const ids = orderTabs(g, groupIds, uiPref);
-            const visibleIds = orderTabs(g, groupIds.filter((x) => !hidden.has(x)), uiPref);
+            /* 组内列表：先按用户顺序排；固定块在可见区最前（所见即所得，隐藏行接后） */
+            const baseIds = orderTabs(g, groupIds, uiPref);
+            const visibleIds = applyPinnedOrder(orderTabs(g, groupIds.filter((x) => !hidden.has(x)), uiPref), pinSet);
+            const ids = applyPinnedOrder(baseIds.filter((x) => !hidden.has(x)), pinSet)
+                .concat(baseIds.filter((x) => hidden.has(x)));
+            /** 样例卡自身 inline style 与根节点同源（都来自 appearanceVarsOf） */
+            const preview = appearanceVarsOf(eff);
             return h('div', null, 
+            /**
+             * 外观实时预览（U65-2）：常驻状态条 + 应用/取消。
+             * 「预览中（未应用）」只在有草稿时高亮；未改动时两个按钮禁用。
+             */
+            h('div', {
+                className: 'roost-appearance-bar' + (dirty ? ' is-dirty' : ''),
+                role: 'status', 'aria-live': 'polite',
+            }, h('span', { className: 'roost-appearance-state' }, dirty ? '预览中（未应用）' : '当前外观已生效'), h('span', { className: 'roost-appearance-tip' }, '强调色、卡片背景与动效会先即时预览；点「应用」才保存，取消恢复已应用外观；切页会丢弃未应用草稿。'), h('div', { className: 'roost-appearance-actions' }, h('button', {
+                type: 'button', className: 'roost-btn roost-btn-primary',
+                disabled: !dirty, onClick: applyDraft,
+            }, '应用'), h('button', {
+                type: 'button', className: 'roost-btn',
+                disabled: !dirty, onClick: cancelDraft,
+            }, '取消'))), 
+            /** 小号样例卡：样式颜色全走令牌/变量，纯装饰不抢读屏 */
+            h('div', {
+                className: 'roost-appearance-preview',
+                'aria-hidden': 'true',
+                style: preview.style,
+            }, h('div', { className: 'roost-ap-head' }, h('span', { className: 'roost-ap-title' }, '外观预览样例'), h('span', null, '强调色 · 卡片底 · 动效')), h('div', { className: 'roost-ap-card' }, h('div', { className: 'roost-ap-row' }, h('span', { className: 'roost-ap-label' }, '分节标题'), h('span', { className: 'roost-ap-pill' }, '药丸标签')), h('p', { className: 'roost-ap-text' }, '这是一段说明文字：强调色会落在主按钮、药丸、开关与焦点环上，卡片底展示当前颜色与透明度。'), h('div', { className: 'roost-ap-actions' }, h('span', { className: 'roost-ap-btn roost-ap-primary' }, '主操作'), h('span', { className: 'roost-ap-btn' }, '次操作')), h('div', { className: 'roost-ap-row' }, h('span', { className: 'roost-ap-label' }, '开关'), h('span', { className: 'roost-ap-switch', 'data-on': eff.anim !== false ? '1' : '0' })))), 
             /* 01 菜单顺序与显示 */
             h(Sec, { n: '01', title: '菜单顺序与显示' }, h('div', { className: 'roost-note' }, '隐藏只是从这里拿掉入口，功能照常运行；要真关某个功能，去「权限」页改开关。'
                 + '顺序只影响组内，一级分组不跟着变。扩展页跟着它声明的分组一起排、一起藏。'), h('div', { className: 'roost-pf-grp' }, NAV_GROUPS.map((x) => h('button', {
@@ -28474,6 +30491,12 @@ window.__ModuleLoader__.load({
                 const prot = PROTECTED_TABS.includes(id);
                 const vi = visibleIds.indexOf(id);
                 const isExt = id.startsWith('ext:');
+                const isPinned = pinSet.has(id);
+                /** 与 navMenuItemsOf 同分段边界：固定块内只与固定换；非固定不能越过固定块 */
+                const prevPinned = vi > 0 && pinSet.has(visibleIds[vi - 1]);
+                const nextPinned = vi >= 0 && vi < visibleIds.length - 1 && pinSet.has(visibleIds[vi + 1]);
+                const upDisabled = vi <= 0 || (!isPinned && prevPinned);
+                const downDisabled = vi < 0 || vi >= visibleIds.length - 1 || (isPinned && !nextPinned);
                 const name = labelOf(id);
                 return h(GRow, {
                     key: id,
@@ -28481,13 +30504,29 @@ window.__ModuleLoader__.load({
                     hint: id === 'personalize'
                         ? '本页自己：藏了就再也进不来，所以锁着'
                         : (id === 'express' ? '含「听语音」唯一入口，关语音也不藏' : ''),
-                }, h('span', { className: 'roost-pf-order' }, h('button', {
+                }, h('span', { className: 'roost-pf-pin' }, h('button', {
+                    type: 'button',
+                    'aria-pressed': isPinned ? 'true' : 'false',
+                    'aria-label': `${isPinned ? '取消固定' : '固定到组顶'}：${name}`,
+                    title: isPinned ? '已固定到组顶（点击取消；只改显示顺序）' : '固定到组顶（只改显示顺序）',
+                    disabled: !isPinned && visibleIds.length <= 1,
+                    onClick: () => { if (typeof onTogglePin === 'function')
+                        onTogglePin(id); },
+                }, isPinned ? '取消固定' : '固定')), h('span', { className: 'roost-pf-order' }, h('button', {
                     type: 'button', title: '上移', 'aria-label': `把${name}上移`,
-                    disabled: vi <= 0, onClick: () => move(id, -1),
+                    disabled: upDisabled, onClick: () => move(id, -1),
                 }, '↑'), h('button', {
                     type: 'button', title: '下移', 'aria-label': `把${name}下移`,
-                    disabled: vi < 0 || vi >= visibleIds.length - 1, onClick: () => move(id, 1),
-                }, '↓')), h(Switch, {
+                    disabled: downDisabled, onClick: () => move(id, 1),
+                }, '↓'), h('button', {
+                    type: 'button', title: '改名', 'aria-label': `给${name}改名`,
+                    disabled: typeof onRename !== 'function',
+                    onClick: (e) => {
+                        if (typeof onRename === 'function') {
+                            onRename(id, e && e.currentTarget ? e.currentTarget : null);
+                        }
+                    },
+                }, '改名')), h(Switch, {
                     on: !hidden.has(id), label: `${name}显示`, disabled: prot,
                     title: prot ? '受保护，不能隐藏' : (hidden.has(id) ? '已隐藏' : '显示中'),
                     onToggle: () => toggleHidden(id),
@@ -28498,60 +30537,60 @@ window.__ModuleLoader__.load({
                 + '这几个值都算过对比度；「跟随宿主」会跟 DSH 的深浅主题自己变。'), h('div', { className: 'roost-swatches' }, ACCENT_PRESETS.map((a) => h('button', {
                 key: a.id, type: 'button',
                 className: 'roost-swatch' + (a.id === 'host' ? ' host' : ''),
-                'data-on': uiPref.accent === a.id ? '1' : '0',
-                'aria-pressed': uiPref.accent === a.id ? 'true' : 'false',
+                'data-on': eff.accent === a.id ? '1' : '0',
+                'aria-pressed': eff.accent === a.id ? 'true' : 'false',
                 title: a.label, 'aria-label': a.label,
-                onClick: () => patch({ accent: a.id }),
-            }, h('span', { style: a.dark ? { background: a.dark } : null })))), h('div', { className: 'roost-note' }, '当前：' + accentOf(uiPref.accent).label
-                + (uiPref.accent === 'host' ? '（跟随 DSH 主题）' : `（${accentOf(uiPref.accent).dark}）`))), 
+                onClick: () => patchAppearance({ accent: a.id }),
+            }, h('span', { style: a.dark ? { background: a.dark } : null })))), h('div', { className: 'roost-note' }, '当前：' + accentOf(eff.accent).label
+                + (eff.accent === 'host' ? '（跟随 DSH 主题）' : `（${accentOf(eff.accent).dark}）`))), 
             /* 03 卡片背景 */
             h(Sec, { n: '03', title: '卡片背景' }, h('div', { className: 'roost-note' }, '所有页的分节共用这一张卡片底（含本页）。颜色与透明度分开设：'
                 + '「跟随主题」沿用宿主底色 + 强调色淡混，默认透明度 50%。'), h(GRow, {
                 label: '背景颜色',
-                hint: '只改卡片底，不动文字与主题；选完立刻生效',
+                hint: '只改卡片底，不动文字与主题；即时预览，点「应用」后保存',
             }, h('input', {
                 type: 'color', className: 'roost-pf-color',
                 value: /^#[0-9a-f]{6}$/i.test(cardBg.color) ? cardBg.color : '#ffffff',
                 'aria-label': '卡片背景颜色',
-                onChange: (e) => patch({ cardBg: { ...cardBg, color: e.target.value } }),
+                onChange: (e) => patchAppearance({ cardBg: { color: e.target.value } }),
             }), h('button', {
                 type: 'button', className: 'roost-btn',
-                onClick: () => patch({ cardBg: { ...cardBg, color: '' } }),
+                onClick: () => patchAppearance({ cardBg: { color: '' } }),
             }, '跟随主题')), h(GRow, {
                 label: '透明度',
                 hint: '0% 完全不透明，100% 全透明；默认 50%',
             }, h('input', {
                 type: 'range', min: 0, max: 100, step: 5, className: 'roost-pf-alpha',
                 value: cardBg.alpha, 'aria-label': '卡片背景透明度',
-                onChange: (e) => patch({ cardBg: { ...cardBg, alpha: Number(e.target.value) } }),
+                onChange: (e) => patchAppearance({ cardBg: { alpha: Number(e.target.value) } }),
             }), h('span', { className: 'roost-g-unit' }, `${cardBg.alpha}%`)), h(GRow, {
                 label: '扩展页面跟随主题',
-                hint: '打开后，扩展自带的页面会收到面板的强调色与卡片底色；扩展自己的 CSS 要用这些变量才会变',
+                hint: '打开后，扩展自带的页面会收到面板的强调色与卡片底色（点「应用」后生效）；扩展自己的 CSS 要用这些变量才会变',
             }, h(Switch, {
-                on: uiPref.extTheme === true, label: '扩展页面跟随主题',
-                title: uiPref.extTheme === true ? '已跟随' : '关闭（扩展用自己原来的样式）',
-                onToggle: () => patch({ extTheme: uiPref.extTheme !== true }),
+                on: eff.extTheme === true, label: '扩展页面跟随主题',
+                title: eff.extTheme === true ? '已跟随（应用后生效）' : '关闭（扩展用自己原来的样式）',
+                onToggle: () => patchAppearance({ extTheme: eff.extTheme !== true }),
             }))), 
             /* 04 动效 */
             h(Sec, { n: '04', title: '动效' }, h(GRow, {
                 label: '界面动画',
                 hint: '分节入场、切页淡入、指示呼吸圈、按钮回弹；关掉之后全部静止',
             }, h(Switch, {
-                on: uiPref.anim !== false, label: '界面动画',
-                onToggle: (v) => patch({ anim: v }),
+                on: eff.anim !== false, label: '界面动画',
+                onToggle: (v) => patchAppearance({ anim: v }),
             }))), 
             /* 05 导出与导入 */
             h(Sec, { n: '05', title: '导出与导入' }, h('div', { className: 'roost-note' }, '偏好只存在这台浏览器。换电脑时把下面这段复制走，粘回来点「导入」。'), h('textarea', {
                 className: 'roost-g-area',
                 style: { minHeight: 96, fontFamily: 'ui-monospace,Menlo,Consolas,monospace', fontSize: 11.5 },
-                value: draft === null ? JSON.stringify(uiPref, null, 2) : draft,
-                onChange: (e) => setDraft(e.target.value),
+                value: jsonDraft === null ? JSON.stringify(uiPref, null, 2) : jsonDraft,
+                onChange: (e) => setJsonDraft(e.target.value),
                 spellCheck: false, 'aria-label': '偏好 JSON',
             }), h('div', { style: { display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' } }, h('button', { type: 'button', className: 'roost-btn', onClick: resetAll }, '恢复默认'), h('button', {
                 type: 'button', className: 'roost-btn',
                 onClick: () => {
                     const text = JSON.stringify(uiPref, null, 2);
-                    setDraft(null);
+                    setJsonDraft(null);
                     /** `typeof` 而不是 `navigator?.`：无 navigator 的环境里后者会抛 */
                     try {
                         if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
@@ -28617,6 +30656,8 @@ window.__ModuleLoader__.load({
              * ——这类设置页最常见的假成功。
              */
             const [uiPref, setUiPref] = useState(readUiPref);
+            /** U65 B2：页签自定义显示名（独立键 `roost.ui.labels.v1`，仅用户动作才写盘） */
+            const [tabLabels, setTabLabels] = useState(readTabLabels);
             /**
              * 必须支持函数式更新：快速连点 ↑↓ 时两次 `setPrefs` 会落在同一批里，
              * 用 `{...uiPref, ...}` 的快照写法会让第二次覆盖第一次（改动静默丢失）。
@@ -28667,7 +30708,46 @@ window.__ModuleLoader__.load({
             const [supportOpen, setSupportOpen] = useState(false);
             /** 查找弹窗（5.1）：q 是关键词，filter 是「全部 / 设置项 / 配置段 / 页面」 */
             const [palette, setPalette] = useState({ open: false, q: '', idx: 0, filter: 'all' });
+            /**
+             * 二级页签右键菜单（U65-1）：null = 关闭。
+             * `{ tabId, x, y, anchor, rect }`；anchor 是触发元素，Escape 关闭时把焦点还回去，
+             * rect 只在键盘触发（getBoundingClientRect）时有值。
+             */
+            const [ctxMenu, setCtxMenu] = useState(null);
+            /** U65 B2 重命名弹窗：`{ tabId, anchor, defaultLabel }`；关闭后焦点还给 anchor */
+            const [renameTarget, setRenameTarget] = useState(null);
+            const [renameDraft, setRenameDraft] = useState('');
+            const [renameError, setRenameError] = useState('');
+            const renameInputRef = useRef(null);
+            /** 打开弹窗时聚焦并全选输入框；关闭后由 closeRenameDialog 归还焦点 */
+            useEffect(() => {
+                if (!renameTarget)
+                    return;
+                const el = renameInputRef.current;
+                try {
+                    if (el && typeof el.focus === 'function')
+                        el.focus();
+                    if (el && typeof el.select === 'function')
+                        el.select();
+                }
+                catch { /* 焦点失败不影响弹窗 */ }
+            }, [renameTarget]);
+            /** 「刷新此页」计数：只改正文容器 key，强制当前页重新挂载（不改 tab） */
+            const [refreshSeq, setRefreshSeq] = useState(0);
+            /** U65 B3 固定到组顶：独立键 `roost.ui.pins.v1`；读失败按空，显式切换时才写盘 */
+            const [pinned, setPinned] = useState(() => readTabPins().pinned);
+            /** U65 B3 一级分组「隐藏本组」的确认：整组将消失时先弹 ConfirmModal，null=无 */
+            const [groupConfirm, setGroupConfirm] = useState(null);
+            const pinSet = new Set(pinned);
+            const ctxMenuRef = useRef(null);
+            const ctxItemRefs = useRef({});
+            const ctxFocusedRef = useRef('');
+            const scrollBodyRef = useRef(null);
+            /** 根节点 ref：个性化页外观预览直接改它的 3 个变量/2 个类（不触发整页重渲染） */
+            const rootRef = useRef(null);
             const setTab = useCallback((id) => {
+                /** 切页时右键菜单自动关闭，避免菜单悬在已经换了的页上 */
+                setCtxMenu(null);
                 if (id === 'setup') {
                     setPageModal(id);
                     return;
@@ -28741,10 +30821,28 @@ window.__ModuleLoader__.load({
              * 或「点一级分组落空」。
              */
             const hiddenIds = hiddenTabIds(featOn, installedRows, installedReady, uiPref);
-            /** 静态页 + 扩展页，**已扣掉隐藏页**。只用于渲染导航，不改 `TABS` 本身 */
+            /** 默认显示名（TABS / 扩展页声明 / 隐藏页映射）；自定义名走 tabDisplayName */
+            const defaultTabName = (id) => {
+                const key = String(id ?? '');
+                if (key === 'context')
+                    return '上下文';
+                if (key === 'setup')
+                    return '接入';
+                if (key.startsWith('ext:')) {
+                    const hit = (Array.isArray(extPages) ? extPages : [])
+                        .find((p) => p && `ext:${p.id}` === key);
+                    if (hit)
+                        return String(hit.nav?.label || hit.name || hit.id);
+                }
+                return tabLabel(key);
+            };
+            const tabDisplay = (id, fallback = undefined) => tabDisplayName(id, fallback ?? defaultTabName(id), tabLabels);
+            /** 静态页 + 扩展页 + 已扣掉隐藏页 + 自定义显示名。只用于渲染导航，不改 `TABS` 本身 */
             const dynamicTabs = (extPages.length
                 ? TABS.concat(extPages.map((p) => [`ext:${p.id}`, p.nav.label]))
-                : TABS).filter(([id]) => !hiddenIds.has(id));
+                : TABS)
+                .filter(([id]) => !hiddenIds.has(id))
+                .map(([id, label]) => [id, tabDisplay(id, label)]);
             /**
              * 某个一级分组里的页面，**按 `NAV_GROUPS[x].tabs` 声明的顺序**排，
              * 再叠加用户自定义的顺序（个性化页里 ↑↓ 排过的）。
@@ -28767,7 +30865,7 @@ window.__ModuleLoader__.load({
                     .filter(([id]) => id.startsWith('ext:') && (navGroupOf(id, extPages)?.id || '') === g.id)
                     .map(([id]) => id);
                 const ids = g.tabs.filter((id) => dynamicTabs.some(([tid]) => tid === id)).concat(extIds);
-                return orderTabs(g, ids, uiPref)
+                return applyPinnedOrder(orderTabs(g, ids, uiPref), pinSet)
                     .map((id) => dynamicTabs.find(([tid]) => tid === id))
                     .filter(Boolean);
             };
@@ -28790,7 +30888,7 @@ window.__ModuleLoader__.load({
                     .map((id) => [id, ({ context: '上下文', setup: '接入向导' })[id] || id]);
                 const off = TABS
                     .filter(([id]) => hiddenIds.has(id) && !seen.has(id))
-                    .map(([id, label]) => [id, label + '（已隐藏）']);
+                    .map(([id, label]) => [id, tabDisplay(id, label) + '（已隐藏）']);
                 return ordered.concat(ext, hidden, off);
             };
             const [navLast, setNavLast] = useState(() => {
@@ -28838,7 +30936,7 @@ window.__ModuleLoader__.load({
                 }
                 const want = navLast[g.id];
                 setTab(list.includes(want) ? want : (list[0] || ''));
-            }, [navLast, setTab, extPages, dynamicTabs, tabsOfGroup, uiPref]);
+            }, [navLast, setTab, extPages, dynamicTabs, tabsOfGroup, uiPref, pinned]);
             /** 日志统一拉一次：概览显示最近 6 条，排障页显示全量，别两处各起一个轮询 */
             const [logs, setLogs] = useState(null);
             /** 5.2：自动刷新开关（存 localStorage，刷新页面也记得） */
@@ -29388,7 +31486,7 @@ window.__ModuleLoader__.load({
                     on: featOn || {},
                     labelOfTab: (id) => {
                         const hit = tabs.find(([x]) => x === id);
-                        return hit ? hit[1] : tabLabel(id);
+                        return hit ? hit[1] : tabDisplay(id);
                     },
                     groupOfTab: (id) => (navGroupOf(id, extPages)?.label || ''),
                 });
@@ -29619,37 +31717,520 @@ window.__ModuleLoader__.load({
             const curGroup = navGroupOf(activeTab, extPages);
             /** 组内页面：按分组声明顺序（见 `tabsOfGroup`），扩展页接在后面 */
             const groupTabs = tabsOfGroup(curGroup);
+            /** 页签显示名（固定/分组菜单 toast 用；扩展页取自己声明的 label） */
+            const tabNameOf = (id) => {
+                const extHit = (Array.isArray(extPages) ? extPages : []).find((p) => p && `ext:${p.id}` === id);
+                if (extHit)
+                    return String(extHit.nav?.label || extHit.name || extHit.id);
+                return tabLabel(id);
+            };
+            /**
+             * 固定/取消固定：写独立键 `roost.ui.pins.v1`，只在用户动作时写盘；
+             * 写入失败仍保留本页内存生效但明确提示「重开后会丢」，不假装保存成功。
+             */
+            const togglePinTab = (id) => {
+                if (typeof id !== 'string' || !isPinnableTabId(id))
+                    return;
+                const wasPinned = pinned.includes(id);
+                const next = togglePin(pinned, id);
+                setPinned(next);
+                const saved = writeTabPins(next);
+                const name = tabNameOf(id);
+                const verb = wasPinned ? '已取消固定' : '已固定到组顶';
+                toast(saved
+                    ? `「${name}」${verb}`
+                    : `「${name}」${verb}（浏览器不让保存，重开后会丢）`);
+            };
+            /** 整组隐藏：只把可见非保护页追加进既有 `uiPref.hidden`（去重，不碰保护页） */
+            const hideGroupTabs = (ids) => {
+                const list = (Array.isArray(ids) ? ids : [])
+                    .filter((x) => typeof x === 'string' && !PROTECTED_TABS.includes(x));
+                if (!list.length)
+                    return 0;
+                setPrefs((prev) => {
+                    const cur = Array.isArray(prev.hidden) ? prev.hidden : [];
+                    const add = list.filter((x) => !cur.includes(x));
+                    if (!add.length)
+                        return prev;
+                    return { ...prev, hidden: cur.concat(add) };
+                });
+                return list.length;
+            };
+            /* ---------------- 导航右键菜单（U65-1 二级页签 + U65 B3 固定 / 一级分组）----------------
+               仅桌面 + 键盘；触屏（COARSE_POINTER）直接忽略、不 preventDefault。
+               二级页签项由 `navMenuItemsOf` 生成：刷新 / 排序 / 固定或取消固定 / 隐藏恢复 / 去个性化；
+               一级分组项由 `groupMenuItemsOf` 生成：管理本组 / 重置本组顺序 / 隐藏本组页签
+               （保护页永不纳入；整组将消失时先走 ConfirmModal 确认）。
+               菜单统一挂根节点层，`kind` 区分 aria-label「页签操作」/「分组操作」。 */
+            const ctxIsGroup = Boolean(ctxMenu && ctxMenu.kind === 'group');
+            const ctxGroup = ctxMenu
+                ? (ctxIsGroup
+                    ? (NAV_GROUPS.find((g) => g.id === ctxMenu.groupId) || null)
+                    : (navGroupOf(ctxMenu.tabId, extPages) || null))
+                : null;
+            const ctxGroupTabs = ctxGroup ? tabsOfGroup(ctxGroup) : [];
+            const ctxLoc = panelLocation();
+            const ctxItems = ctxMenu
+                ? (ctxIsGroup
+                    ? groupMenuItemsOf({ group: ctxGroup, prefs: uiPref, groupTabs: ctxGroupTabs, pinned })
+                    : navMenuItemsOf({
+                        tabId: ctxMenu.tabId, groupId: ctxGroup ? ctxGroup.id : null,
+                        prefs: uiPref, groupTabs: ctxGroupTabs, activeTab, loc: ctxLoc, pinned,
+                    }))
+                : [];
+            const ctxViewport = (() => {
+                const m = viewportMetrics();
+                return { width: m.width, height: m.height };
+            })();
+            const ctxPos = ctxMenu
+                ? menuPos(ctxMenu.rect || { x: ctxMenu.x, y: ctxMenu.y }, ctxItems.length * 34 + 10, 184, ctxViewport)
+                : null;
+            const ctxLabelOf = (id) => {
+                const hit = ctxGroupTabs.find(([tid]) => tid === id);
+                if (hit)
+                    return hit[1];
+                const extHit = (Array.isArray(extPages) ? extPages : []).find((p) => p && `ext:${p.id}` === id);
+                if (extHit)
+                    return tabDisplay(id, String(extHit.nav?.label || extHit.name || extHit.id));
+                return tabDisplay(id);
+            };
+            const focusElementIfPossible = (el) => {
+                if (!el || el.isConnected === false || typeof el.focus !== 'function')
+                    return;
+                try {
+                    el.focus();
+                }
+                catch { /* 触发元素已不在文档里就忽略 */ }
+            };
+            const closeRenameDialog = (restoreFocus = true) => {
+                const anchor = renameTarget && renameTarget.anchor ? renameTarget.anchor : null;
+                setRenameTarget(null);
+                setRenameError('');
+                setRenameDraft('');
+                if (restoreFocus)
+                    focusElementIfPossible(anchor);
+            };
+            const openRenameDialog = (id, anchor) => {
+                const key = String(id == null ? '' : id);
+                if (!isRenameableTabId(key))
+                    return;
+                const def = defaultTabName(key);
+                setCtxMenu(null);
+                setRenameError('');
+                setRenameDraft(tabDisplayName(key, def, tabLabels));
+                setRenameTarget({ tabId: key, anchor: anchor || null, defaultLabel: def });
+            };
+            const renameErrorText = (reason, raw) => {
+                if (reason === 'empty')
+                    return '页签名不能为空';
+                if (reason === 'too-long') {
+                    const n = [...String(raw || '').trim().replace(/\s+/g, ' ')].length;
+                    return `最多 12 个字（当前 ${n} 个）`;
+                }
+                if (reason === 'bad-char')
+                    return '不能包含控制字符或双向控制字符';
+                if (reason === 'reserved')
+                    return '不能包含系统保留后缀（已隐藏/已固定/固定）';
+                return '这个名称不能用';
+            };
+            const applyRename = (rawValue) => {
+                if (!renameTarget)
+                    return;
+                const id = renameTarget.tabId;
+                const def = defaultTabName(id);
+                const value = typeof rawValue === 'string' ? rawValue : '';
+                const isReset = !value.trim();
+                let clean = '';
+                if (!isReset) {
+                    const res = sanitizeTabLabel(value);
+                    if (!res.ok) {
+                        setRenameError(renameErrorText(res.reason, value));
+                        return;
+                    }
+                    clean = res.value;
+                }
+                const targetValue = isReset ? def : clean;
+                const g = navGroupOf(id, extPages);
+                if (g && targetValue) {
+                    const extIds = (Array.isArray(extPages) ? extPages : [])
+                        .filter((p) => p && p.id && (navGroupOf(`ext:${p.id}`, extPages)?.id || '') === g.id)
+                        .map((p) => `ext:${p.id}`);
+                    const groupIds = g.tabs.concat(extIds);
+                    for (const other of groupIds) {
+                        if (other === id)
+                            continue;
+                        if (tabDisplayName(other, defaultTabName(other), tabLabels) === targetValue) {
+                            setRenameError('本组已有同名页签');
+                            return;
+                        }
+                    }
+                }
+                const next = setTabLabel(tabLabels, id, isReset ? '' : clean, def);
+                const persisted = writeTabLabels(next);
+                setTabLabels(next);
+                if (!persisted)
+                    toast('显示名已更新（本机保存不可用，仅本次生效）');
+                else if (isReset || clean === def)
+                    toast(`已恢复默认名「${def}」`);
+                else
+                    toast(`已将页签改名为「${clean}」`);
+                closeRenameDialog(true);
+            };
+            const onRenameDialogKeyDown = (e) => {
+                if (!e || !renameTarget)
+                    return;
+                if (e.key === 'Escape') {
+                    if (typeof e.preventDefault === 'function')
+                        e.preventDefault();
+                    closeRenameDialog(true);
+                    return;
+                }
+                if (e.key === 'Enter') {
+                    const tag = e.target && e.target.tagName ? String(e.target.tagName).toUpperCase() : '';
+                    if (tag === 'BUTTON')
+                        return;
+                    if (typeof e.preventDefault === 'function')
+                        e.preventDefault();
+                    applyRename(renameDraft);
+                }
+            };
+            const closeCtxMenu = (opts) => {
+                const menu = ctxMenu;
+                setCtxMenu(null);
+                if (!opts || !opts.restoreFocus || !menu)
+                    return;
+                const a = menu.anchor;
+                if (a && a.isConnected !== false && typeof a.focus === 'function') {
+                    try {
+                        a.focus();
+                    }
+                    catch { /* 触发页签已不在文档里就忽略 */ }
+                }
+            };
+            const onNavCtxMenu = (e, id) => {
+                if (COARSE_POINTER)
+                    return;
+                if (e && typeof e.preventDefault === 'function')
+                    e.preventDefault();
+                if (e && typeof e.stopPropagation === 'function')
+                    e.stopPropagation();
+                const x = e && Number.isFinite(Number(e.clientX)) ? Number(e.clientX) : 0;
+                const y = e && Number.isFinite(Number(e.clientY)) ? Number(e.clientY) : 0;
+                const anchor = (e && (e.currentTarget || e.target)) || null;
+                ctxFocusedRef.current = '';
+                setCtxMenu({ kind: 'tab', tabId: String(id), x, y, anchor, rect: null });
+            };
+            const onNavMenuKey = (e, id) => {
+                if (!e)
+                    return;
+                const key = e.key;
+                if (!(key === 'ContextMenu' || (e.shiftKey && key === 'F10')))
+                    return;
+                if (COARSE_POINTER)
+                    return;
+                if (typeof e.preventDefault === 'function')
+                    e.preventDefault();
+                const anchor = e.currentTarget || e.target || null;
+                let rect = null;
+                try {
+                    rect = anchor && typeof anchor.getBoundingClientRect === 'function'
+                        ? anchor.getBoundingClientRect() : null;
+                }
+                catch {
+                    rect = null;
+                }
+                const x = rect && Number.isFinite(Number(rect.left)) ? Number(rect.left) : 0;
+                const y = rect && Number.isFinite(Number(rect.bottom)) ? Number(rect.bottom) : 0;
+                ctxFocusedRef.current = '';
+                setCtxMenu({ kind: 'tab', tabId: String(id), x, y, anchor, rect: rect || null });
+            };
+            /** 一级分组右键/键盘菜单：形状与页签菜单相同，仅 kind/groupId 不同 */
+            const onGroupCtxMenu = (e, groupId) => {
+                if (COARSE_POINTER)
+                    return;
+                if (e && typeof e.preventDefault === 'function')
+                    e.preventDefault();
+                if (e && typeof e.stopPropagation === 'function')
+                    e.stopPropagation();
+                const x = e && Number.isFinite(Number(e.clientX)) ? Number(e.clientX) : 0;
+                const y = e && Number.isFinite(Number(e.clientY)) ? Number(e.clientY) : 0;
+                const anchor = (e && (e.currentTarget || e.target)) || null;
+                ctxFocusedRef.current = '';
+                setCtxMenu({ kind: 'group', groupId: String(groupId), x, y, anchor, rect: null });
+            };
+            const onGroupMenuKey = (e, groupId) => {
+                if (!e)
+                    return;
+                const key = e.key;
+                if (!(key === 'ContextMenu' || (e.shiftKey && key === 'F10')))
+                    return;
+                if (COARSE_POINTER)
+                    return;
+                if (typeof e.preventDefault === 'function')
+                    e.preventDefault();
+                const anchor = e.currentTarget || e.target || null;
+                let rect = null;
+                try {
+                    rect = anchor && typeof anchor.getBoundingClientRect === 'function'
+                        ? anchor.getBoundingClientRect() : null;
+                }
+                catch {
+                    rect = null;
+                }
+                const x = rect && Number.isFinite(Number(rect.left)) ? Number(rect.left) : 0;
+                const y = rect && Number.isFinite(Number(rect.bottom)) ? Number(rect.bottom) : 0;
+                ctxFocusedRef.current = '';
+                setCtxMenu({ kind: 'group', groupId: String(groupId), x, y, anchor, rect: rect || null });
+            };
+            /** 一级分组菜单动作（U65 B3）：只复用既有 order / hidden / goTab 能力 */
+            const runGroupMenuAction = (item) => {
+                if (!ctxMenu || !item || item.disabled)
+                    return;
+                const g = ctxGroup;
+                if (!g)
+                    return;
+                const id = item.id;
+                if (id === 'manage') {
+                    closeCtxMenu({ restoreFocus: false });
+                    goTab('personalize', g.id);
+                    return;
+                }
+                if (id === 'resetOrder') {
+                    setPrefs((prev) => {
+                        const cur = prev && prev.order && Array.isArray(prev.order[g.id]) ? prev.order[g.id] : [];
+                        if (!cur.length)
+                            return prev;
+                        const order = { ...(prev.order || {}) };
+                        delete order[g.id];
+                        return { ...prev, order };
+                    });
+                    toast('已重置本组顺序');
+                    closeCtxMenu({ restoreFocus: true });
+                    return;
+                }
+                if (id === 'hideGroup') {
+                    const all = ctxGroupTabs.map(([tid]) => tid).filter((x) => typeof x === 'string');
+                    const hideable = all.filter((tid) => !PROTECTED_TABS.includes(tid));
+                    if (!hideable.length) {
+                        closeCtxMenu({ restoreFocus: true });
+                        return;
+                    }
+                    if (hideable.length === all.length) {
+                        /** 整组将无可见页（会从导航消失）：先确认，取消零改动 */
+                        closeCtxMenu({ restoreFocus: false });
+                        setGroupConfirm({ groupId: g.id, count: hideable.length });
+                        return;
+                    }
+                    hideGroupTabs(hideable);
+                    toast(`已隐藏本组 ${hideable.length} 个页签（保护页保留）；可在个性化页恢复`);
+                    closeCtxMenu({ restoreFocus: true });
+                    return;
+                }
+            };
+            const runCtxMenuAction = async (item) => {
+                if (!ctxMenu || !item || item.disabled)
+                    return;
+                if (ctxMenu.kind === 'group') {
+                    runGroupMenuAction(item);
+                    return;
+                }
+                const menu = ctxMenu;
+                const id = item.id;
+                const name = ctxLabelOf(menu.tabId);
+                if (id === 'refresh') {
+                    setRefreshSeq((n) => n + 1);
+                    closeCtxMenu({ restoreFocus: true });
+                    return;
+                }
+                if (id === 'up' || id === 'down') {
+                    const g = ctxGroup;
+                    if (!g)
+                        return;
+                    const extIds = (Array.isArray(extPages) ? extPages : [])
+                        .filter((p) => p && p.id && (navGroupOf(`ext:${p.id}`, extPages)?.id || '') === g.id)
+                        .map((p) => `ext:${p.id}`);
+                    const groupIds = g.tabs.concat(extIds);
+                    setPrefs((prev) => moveTabInGroup(prev, g, groupIds, menu.tabId, id === 'up' ? -1 : 1, pinSet));
+                    closeCtxMenu({ restoreFocus: true });
+                    return;
+                }
+                if (id === 'pin' || id === 'unpin') {
+                    togglePinTab(menu.tabId);
+                    closeCtxMenu({ restoreFocus: true });
+                    return;
+                }
+                if (id === 'rename') {
+                    if (!isRenameableTabId(menu.tabId))
+                        return;
+                    openRenameDialog(menu.tabId, menu.anchor || null);
+                    return;
+                }
+                if (id === 'hide') {
+                    if (PROTECTED_TABS.includes(menu.tabId))
+                        return;
+                    setPrefs((prev) => {
+                        const cur = Array.isArray(prev.hidden) ? prev.hidden : [];
+                        if (cur.includes(menu.tabId))
+                            return prev;
+                        return { ...prev, hidden: [...cur, menu.tabId] };
+                    });
+                    toast(`「${name}」已从导航隐藏，Alt+K 还能找到`);
+                    closeCtxMenu({ restoreFocus: true });
+                    return;
+                }
+                if (id === 'unhide') {
+                    setPrefs((prev) => {
+                        const cur = Array.isArray(prev.hidden) ? prev.hidden : [];
+                        return { ...prev, hidden: cur.filter((x) => x !== menu.tabId) };
+                    });
+                    toast(`「${name}」回到导航`);
+                    closeCtxMenu({ restoreFocus: true });
+                    return;
+                }
+                if (id === 'copylink' || id === 'opentab') {
+                    /** 动作时按当前 location 重新拼一次（菜单打开期间地址可能变）；仍只来自白名单 */
+                    const built = buildPanelLink(menu.tabId, panelLocation());
+                    if (!built.ok) {
+                        toast(linkReasonText(built.reason));
+                        closeCtxMenu({ restoreFocus: true });
+                        return;
+                    }
+                    if (id === 'copylink') {
+                        try {
+                            await copyPanelLink(built.url, { toast });
+                        }
+                        finally {
+                            closeCtxMenu({ restoreFocus: true });
+                        }
+                        return;
+                    }
+                    const opened = openPanelLink(built.url, panelWindow(), { toast });
+                    if (!opened.ok)
+                        await copyPanelLink(built.url, { toast });
+                    closeCtxMenu({ restoreFocus: true });
+                    return;
+                }
+                if (id === 'personalize') {
+                    const gid = ctxGroup ? ctxGroup.id : null;
+                    closeCtxMenu({ restoreFocus: false });
+                    goTab('personalize', gid || undefined);
+                }
+            };
+            const onCtxMenuKeyDown = (e) => {
+                if (!e || !ctxMenu)
+                    return;
+                const key = e.key;
+                if (key === 'Escape') {
+                    if (typeof e.preventDefault === 'function')
+                        e.preventDefault();
+                    closeCtxMenu({ restoreFocus: true });
+                    return;
+                }
+                if (key === 'Tab') {
+                    closeCtxMenu({ restoreFocus: false });
+                    return;
+                }
+                if (key !== 'ArrowDown' && key !== 'ArrowUp' && key !== 'Home' && key !== 'End')
+                    return;
+                const enabled = ctxItems.filter((x) => !x.disabled);
+                if (!enabled.length)
+                    return;
+                if (typeof e.preventDefault === 'function')
+                    e.preventDefault();
+                const curEl = typeof document !== 'undefined' ? document.activeElement : null;
+                let cur = enabled.findIndex((x) => ctxItemRefs.current[x.id] && ctxItemRefs.current[x.id] === curEl);
+                if (cur < 0)
+                    cur = enabled.findIndex((x) => x.id === ctxFocusedRef.current);
+                let next = 0;
+                if (key === 'Home')
+                    next = 0;
+                else if (key === 'End')
+                    next = enabled.length - 1;
+                else if (key === 'ArrowDown')
+                    next = cur < 0 ? 0 : (cur + 1) % enabled.length;
+                else
+                    next = cur < 0 ? enabled.length - 1 : (cur - 1 + enabled.length) % enabled.length;
+                ctxFocusedRef.current = enabled[next].id;
+                const el = ctxItemRefs.current[enabled[next].id];
+                if (el && typeof el.focus === 'function') {
+                    try {
+                        el.focus();
+                    }
+                    catch { }
+                }
+            };
+            /** 仅在菜单打开时挂全局监听；关闭（ctxMenu=null）立即清理，避免常驻监听/循环 */
+            useEffect(() => {
+                if (!ctxMenu)
+                    return;
+                const menuEl = ctxMenuRef.current;
+                if (menuEl && Number(menuEl.offsetHeight) > 0 && ctxPos) {
+                    const p = menuPos(ctxMenu.rect || { x: ctxMenu.x, y: ctxMenu.y }, Number(menuEl.offsetHeight), 184, ctxViewport);
+                    if (menuEl.style) {
+                        menuEl.style.left = `${p.left}px`;
+                        menuEl.style.top = `${p.top}px`;
+                    }
+                }
+                const first = ctxItems.find((x) => !x.disabled);
+                if (first) {
+                    ctxFocusedRef.current = first.id;
+                    const el = ctxItemRefs.current[first.id];
+                    if (el && typeof el.focus === 'function') {
+                        try {
+                            el.focus();
+                        }
+                        catch { }
+                    }
+                }
+                const onPointerDown = (ev) => {
+                    const cur = ctxMenuRef.current;
+                    const t = ev && ev.target;
+                    if (cur && t && (t === cur || (typeof cur.contains === 'function' && cur.contains(t))))
+                        return;
+                    setCtxMenu(null);
+                };
+                const onDismiss = () => setCtxMenu(null);
+                const doc = typeof document !== 'undefined' ? document : null;
+                if (doc && typeof doc.addEventListener === 'function') {
+                    doc.addEventListener('pointerdown', onPointerDown, true);
+                }
+                const win = typeof window !== 'undefined' ? window : null;
+                if (win && typeof win.addEventListener === 'function') {
+                    win.addEventListener('blur', onDismiss);
+                    win.addEventListener('resize', onDismiss);
+                }
+                const scroller = scrollBodyRef.current;
+                if (scroller && typeof scroller.addEventListener === 'function') {
+                    scroller.addEventListener('scroll', onDismiss, { passive: true });
+                }
+                return () => {
+                    if (doc && typeof doc.removeEventListener === 'function') {
+                        doc.removeEventListener('pointerdown', onPointerDown, true);
+                    }
+                    if (win && typeof win.removeEventListener === 'function') {
+                        win.removeEventListener('blur', onDismiss);
+                        win.removeEventListener('resize', onDismiss);
+                    }
+                    if (scroller && typeof scroller.removeEventListener === 'function') {
+                        scroller.removeEventListener('scroll', onDismiss);
+                    }
+                };
+            }, [ctxMenu]);
             /**
              * 根节点的外观：强调色 + 关动效 + 卡片底。
              *
              * 写在 `.roost-root` 的 inline style 上——CSS 里的 `--accent` 与
              * `--roost-card-fill` 读的就是这几个变量（见顶部 CSS）。
+             * 变量/类与个性化页实时预览共用 `appearanceVarsOf`（输出与旧值逐字节一致）。
              */
             const accent = accentOf(uiPref.accent);
-            const cardPref = readCardBg(uiPref.cardBg);
-            /** 偏好存的是「透明度」（越高越透明），CSS 拼色要的是「不透明度」 */
-            const opacity = 100 - cardPref.alpha;
-            /**
-             * 颜色已在 readCardBg 里限定为 hex，这里只拼进 color-mix，不留注入口。
-             * 跟随主题时强调色以默认 50% 不透明度时的 4% 为基准按比例缩放：
-             * 不缩放则拉到透明仍留一层色，缩错基准又和默认值对不上。
-             * 全透明直接给 transparent，不走 color-mix，避免任何浮点残留。
-             */
-            const cardFill = cardPref.alpha === 100
-                ? 'transparent'
-                : cardPref.color
-                    ? `color-mix(in srgb, ${cardPref.color} ${opacity}%, transparent)`
-                    : `color-mix(in srgb,var(--accent) ${Math.round(8 * opacity) / 100}%,color-mix(in srgb,var(--dsw-alias-bg-l1, color-mix(in srgb,currentColor 5%,transparent)) ${opacity}%,transparent))`;
-            /** 默认值（跟随主题 + 50%）不注入，让顶部 CSS 的 --card-fill 独自兜底 */
-            const rootStyle = {
-                ...(accent.dark ? { '--roost-accent': accent.dark, '--roost-accent-light': accent.light } : {}),
-                ...((cardPref.color || cardPref.alpha !== 50) ? { '--roost-card-fill': cardFill } : {}),
-            };
+            const appearance = appearanceVarsOf(uiPref);
+            const rootStyle = appearance.style;
+            /** 扩展页主题快照还要原始 cardFill 串（与旧口径同源，单一公式在 cardFillOf） */
+            const cardFill = cardFillOf(uiPref.cardBg).fill;
             const finalStyle = Object.keys(rootStyle).length ? rootStyle : undefined;
             /** 全透明时连描边和投影也撤掉，否则只剩一圈边框，看着像没透明 */
-            const rootClass = 'roost-root'
-                + (uiPref.anim === false ? ' no-anim' : '')
-                + (cardPref.alpha === 100 ? ' card-transparent' : '');
+            const rootClass = ['roost-root', ...appearance.classes].join(' ');
             /**
              * 首次接入向导：新装 / 升级后 `needed=true`，整棵面板树都不挂，
              * 只留全屏向导（照 aurabot `showWizard ? h(Wizard) : null` 的做法）。
@@ -29657,14 +32238,84 @@ window.__ModuleLoader__.load({
              * 跳过后后端仍返回 needed=false，但概览页会把未接入状态一直显示着。
              */
             if (st?.wizard?.needed) {
-                return h('div', { className: rootClass, style: finalStyle }, h(SetupWizard, {
+                return h('div', { className: rootClass, style: finalStyle, ref: rootRef }, h(SetupWizard, {
                     st,
                     toast,
                     onDone: loadStatus,
                     reload: loadStatus,
                 }));
             }
-            return h('div', { className: rootClass, style: finalStyle }, h('div', { className: 'roost-head' }, h('div', { className: 'roost-head-inner' }, 
+            /**
+             * 重命名弹窗（U65 B2）：菜单 rename 与个性化页「改名」按钮共用。
+             * 遮罩 z-index 100 高于右键菜单（90）；点击遮罩 / Esc 取消；Enter 保存。
+             */
+            const renameDialogView = renameTarget
+                ? (() => {
+                    const def = renameTarget.defaultLabel || defaultTabName(renameTarget.tabId);
+                    const hasCustom = hasCustomTabLabel(renameTarget.tabId, def, tabLabels);
+                    const count = [...renameDraft].length;
+                    return h('div', {
+                        className: 'cap-modal',
+                        style: { zIndex: 100 },
+                        onClick: () => closeRenameDialog(true),
+                    }, h('div', {
+                        className: 'cap-modal-b',
+                        role: 'dialog',
+                        'aria-modal': 'true',
+                        'aria-labelledby': 'roost-rename-title',
+                        style: { width: 'min(420px,100%)' },
+                        onClick: (e) => { if (e && typeof e.stopPropagation === 'function')
+                            e.stopPropagation(); },
+                        onKeyDown: onRenameDialogKeyDown,
+                    }, h('div', { className: 'cap-modal-h' }, h('span', { className: 't', id: 'roost-rename-title' }, '重命名页签')), h('div', { className: 'cap-modal-c' }, h('div', { className: 'roost-note', style: { marginBottom: 8 } }, '仅改导航显示名，不改路由与功能；留空/恢复默认'), h('input', {
+                        ref: renameInputRef,
+                        className: 'roost-input',
+                        autoFocus: true,
+                        value: renameDraft,
+                        'aria-label': '页签显示名',
+                        placeholder: '留空保存 = 恢复默认',
+                        onFocus: (e) => {
+                            try {
+                                if (e && e.target && typeof e.target.select === 'function')
+                                    e.target.select();
+                            }
+                            catch { /* 选中失败可手动选 */ }
+                        },
+                        onChange: (e) => {
+                            setRenameDraft(e && e.target ? String(e.target.value ?? '') : '');
+                            if (renameError)
+                                setRenameError('');
+                        },
+                    }), h('div', {
+                        style: {
+                            display: 'flex', justifyContent: 'space-between', gap: 8,
+                            marginTop: 8, alignItems: 'center', minHeight: 18,
+                        },
+                    }, h('span', { className: 'roost-muted', style: { fontSize: 11.5 } }, `${count}/12`), renameError
+                        ? h('span', {
+                            role: 'alert',
+                            style: { color: 'var(--bad, #f85149)', fontSize: 11.5 },
+                        }, renameError)
+                        : null)), h('div', {
+                        className: 'cap-modal-s',
+                        style: {
+                            display: 'flex', gap: 8, justifyContent: 'flex-end',
+                            borderBottom: 0, borderTop: '1px solid var(--line-soft)',
+                        },
+                    }, h('button', {
+                        type: 'button', className: 'roost-btn',
+                        onClick: () => closeRenameDialog(true),
+                    }, '取消'), h('button', {
+                        type: 'button', className: 'roost-btn',
+                        disabled: !hasCustom,
+                        onClick: () => applyRename(''),
+                    }, '恢复默认'), h('button', {
+                        type: 'button', className: 'roost-primary',
+                        onClick: () => applyRename(renameDraft),
+                    }, '保存'))));
+                })()
+                : null;
+            return h('div', { className: rootClass, style: finalStyle, ref: rootRef }, h('div', { className: 'roost-head' }, h('div', { className: 'roost-head-inner' }, 
             /**
              * 标题行：左边标题，右边两个开关。
              *
@@ -29737,6 +32388,9 @@ window.__ModuleLoader__.load({
                     'data-on': on ? '1' : '0',
                     title: names,
                     onClick: () => openGroup(g),
+                    /** U65 B3：一级分组右键 / 键盘菜单（管理本组 / 重置顺序 / 隐藏本组） */
+                    onContextMenu: (e) => onGroupCtxMenu(e, g.id),
+                    onKeyDown: (e) => onGroupMenuKey(e, g.id),
                 }, navIcon(g.icon), h('span', null, g.label));
             }), 
             /** 查找入口在一级那一行的最右：和分组同级，但不参与分组高亮 */
@@ -29759,6 +32413,8 @@ window.__ModuleLoader__.load({
                     role: 'tab',
                     'aria-selected': activeTab === id ? 'true' : 'false',
                     'data-on': activeTab === id ? '1' : '0',
+                    /** U65 B3 固定到组顶：仅 CSS 圆点指示，不新增可见文本（保严格文本断言） */
+                    'data-pin': pinSet.has(id) ? '1' : undefined,
                     ...(curGroup.id === 'system' && SYSTEM_SEG[id]
                         ? {
                             style: { marginLeft: 10, paddingLeft: 10, borderLeft: '1px solid var(--line-soft)' },
@@ -29769,6 +32425,9 @@ window.__ModuleLoader__.load({
                         高亮的是 ch-api，重复点击会重挂组件、把段重置回第一段 */
                     onClick: () => { if (activeTab !== id)
                         setTab(id); },
+                    /** 右键 / 菜单键：二级页签才挂页签菜单；一级 .roost-grp 挂分组菜单 */
+                    onContextMenu: (e) => onNavCtxMenu(e, id),
+                    onKeyDown: (e) => onNavMenuKey(e, id),
                 }, label)))
                 : null, 
             /** 隐藏页标记放两个 tablist 外面：tablist 的 owned element 必须是 role=tab，
@@ -29779,8 +32438,14 @@ window.__ModuleLoader__.load({
              * 只在这里补一个不可点的「当前页」标记——不然用户会以为导航坏了。
              */
             HIDDEN_TABS.includes(tab) || hiddenIds.has(tab)
-                ? h('div', { className: 'roost-nav-sub' }, h('span', { className: 'roost-nav-current', 'aria-current': 'page' }, ({ context: '上下文', setup: '接入' })[tab]
-                    || ((TABS.find(([id]) => id === tab) || [])[1] ?? tab)
+                ? h('div', { className: 'roost-nav-sub' }, h('span', {
+                    className: 'roost-nav-current', 'aria-current': 'page',
+                    /** 隐藏页当前位置标记也能右键/键盘开菜单（隐藏的正式页给「恢复显示」） */
+                    tabIndex: 0,
+                    onContextMenu: (e) => onNavCtxMenu(e, tab),
+                    onKeyDown: (e) => onNavMenuKey(e, tab),
+                }, ({ context: '上下文', setup: '接入' })[tab]
+                    || tabDisplay(tab)
                         + (hiddenIds.has(tab) ? '（已隐藏）' : '')))
                 : null))), 
             /**
@@ -29791,7 +32456,9 @@ window.__ModuleLoader__.load({
              */
             h('div', {
                 className: 'roost-scroll-body roost-fade' + (pageModal ? ' is-locked' : ''),
-                key: tab,
+                /** 刷新此页只改 key（`tab:seq`）：同级整块重新挂载，tab 本身不变 */
+                key: refreshSeq > 0 ? `${tab}:${refreshSeq}` : tab,
+                ref: scrollBodyRef,
             }, h(RenderBoundary, { key: 'tab:' + tab }, h('div', { className: 'roost-body-inner' + (['overview', 'memory', 'people'].includes(tab) ? ' is-data-view' : '') }, tab === 'overview' ? h(OverviewTab, { st, setupSt, statusErr, toast, reload: loadStatus, busy, run, onGo: goTab, logs }) : null, 
             /**
              * 设置总览（2026-11-26）：开关现状 + 三级跳转。
@@ -29800,8 +32467,13 @@ window.__ModuleLoader__.load({
             tab === 'summary' ? h(SummaryTab, {
                 feat: capFeat, quick, toast, reload: loadFeatOnly, busy, onGo: goTab,
             }) : null, 
-            /** 个性化：偏好状态在 RoostPage（`uiPref`），这里只传下去 */
-            tab === 'personalize' ? h(PersonalizeTab, { uiPref, setPrefs, toast, extPages }) : null, tab === 'setup' ? h(SetupTab, { st: setupSt, reload: loadStatus, toast, busy, run, reg, onSaved: loadSetupMeta, saveCfg }) : null, 
+            /** 个性化：偏好状态在 RoostPage（`uiPref` / `pinned`），这里只传下去；改名共用同一弹窗 */
+            tab === 'personalize' ? h(PersonalizeTab, {
+                uiPref, setPrefs, toast, extPages, rootRef, tabLabels,
+                onRename: (id, anchor) => openRenameDialog(id, anchor),
+                pinned, onTogglePin: togglePinTab,
+                initialGroup: tabHint && tabHint.tab === 'personalize' ? tabHint.sub : null,
+            }) : null, tab === 'setup' ? h(SetupTab, { st: setupSt, reload: loadStatus, toast, busy, run, reg, onSaved: loadSetupMeta, saveCfg }) : null, 
             /** A6：接入提成正门；隐藏页 setup 与 ?tab=setup 深链原样保留，两边同一份内容 */
             tab === 'connect'
                 ? h('div', null, h('div', { className: 'roost-note', style: { marginBottom: 8 } }, '这页是接入的正门：装没装、凭证、在不在跑、组件版本都在这儿。老链接 ?tab=setup 打开的是同一份内容，两边都留着。'), h(SetupTab, { st: setupSt, reload: loadStatus, toast, busy, run, reg, onSaved: loadSetupMeta, saveCfg }))
@@ -30003,7 +32675,53 @@ window.__ModuleLoader__.load({
                     ctxInfo, mind, usageInfo, stickers: her?.stickers ?? null,
                     toast, reload: loadCtx, busy, numbered: false,
                 })))
-                : null))), 
+                : null))), renameDialogView, // 重命名弹窗（仅展开时渲染）
+            /**
+             * 导航右键菜单（U65-1 二级页签 / U65 B3 固定与一级分组）：挂在根节点层、
+             * 与页头/正文平级，不进 `.roost-scroll-body`（避免 overflow 裁切与 fixed
+             * 包含块问题）。项角色只用 menuitem，绝不用 role=tab（不污染导航 tab
+             * 遍历/读屏语义）。`aria-label` 随 kind 区分「页签操作」/「分组操作」。
+             */
+            ctxMenu && ctxPos
+                ? h('div', {
+                    key: 'roost-ctx-menu',
+                    className: 'roost-ctx-menu',
+                    role: 'menu',
+                    'aria-label': ctxIsGroup ? '分组操作' : '页签操作',
+                    ref: (el) => { ctxMenuRef.current = el; },
+                    style: { left: `${ctxPos.left}px`, top: `${ctxPos.top}px` },
+                    onKeyDown: onCtxMenuKeyDown,
+                    onContextMenu: (e) => {
+                        if (e && typeof e.preventDefault === 'function')
+                            e.preventDefault();
+                    },
+                    /** 菜单内部点击/阻止冒泡：避免触发外面「点空白处关闭」的监听 */
+                    onClick: (e) => {
+                        if (e && typeof e.stopPropagation === 'function')
+                            e.stopPropagation();
+                    },
+                }, ctxItems.map((item) => h('button', {
+                    key: item.id,
+                    type: 'button',
+                    role: 'menuitem',
+                    className: 'roost-ctx-item',
+                    'data-action': item.id,
+                    /** 不用原生 disabled（读屏要能读到 title 的原因），用 aria-disabled + 跳过焦点 */
+                    'aria-disabled': item.disabled ? 'true' : undefined,
+                    tabIndex: item.disabled ? -1 : 0,
+                    title: item.id === 'refresh'
+                        ? '重新挂载本页（读取最新数据；页内未保存的输入会丢失）'
+                        : (item.disabled ? item.reason : (item.hint || item.label)),
+                    ref: (el) => {
+                        if (el)
+                            ctxItemRefs.current[item.id] = el;
+                        else
+                            delete ctxItemRefs.current[item.id];
+                    },
+                    onFocus: () => { ctxFocusedRef.current = item.id; },
+                    onClick: () => runCtxMenuAction(item),
+                }, item.label)))
+                : null, 
             /**
              * 提示条固定在底部。
              *
@@ -30034,6 +32752,27 @@ window.__ModuleLoader__.load({
                     onConfirm: async () => {
                         setDryRunConfirm(false);
                         await toggleHeadFeat('dryRun', true, true);
+                    },
+                })
+                : null, 
+            /** U65 B3 整组隐藏确认：只有隐藏后本组将无可见页（会从导航消失）才弹 */
+            groupConfirm
+                ? h(ConfirmModal, {
+                    title: '隐藏整组页签？',
+                    message: `隐藏后本组将从导航消失，可在 概览 → 个性化 里恢复。本组将隐藏 ${groupConfirm.count} 个非保护页签；保护页不受影响。`,
+                    confirmText: '隐藏本组',
+                    danger: true,
+                    onClose: () => setGroupConfirm(null),
+                    onConfirm: () => {
+                        const g = NAV_GROUPS.find((x) => x.id === groupConfirm.groupId) || null;
+                        const ids = g
+                            ? tabsOfGroup(g).map(([id]) => id).filter((id) => !PROTECTED_TABS.includes(id))
+                            : [];
+                        setGroupConfirm(null);
+                        if (!ids.length)
+                            return;
+                        hideGroupTabs(ids);
+                        toast(`已隐藏本组 ${ids.length} 个页签（保护页保留）；可在个性化页恢复`);
                     },
                 })
                 : null, 
@@ -30120,7 +32859,10 @@ window.__ModuleLoader__.load({
                 : null);
         }
         /* ---------------- 侧栏图标 ---------------- */
-        const RoostIcon = () => h('svg', { width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': 'true' }, h('path', { d: 'M2 10.5c1.6 2 3.6 3 6 3s4.4-1 6-3', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round' }), h('path', { d: 'M3.2 9.2c1.2 1 2.9 1.6 4.8 1.6s3.6-.6 4.8-1.6', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round', opacity: 0.55 }), h('circle', { cx: 8, cy: 5.6, r: 1.9, stroke: 'currentColor', strokeWidth: 1.3 }));
+        const RoostIcon = () => h('svg', {
+            width: 16, height: 16, viewBox: '0 0 512 512',
+            fill: 'currentColor', stroke: 'none', 'aria-hidden': 'true',
+        }, h('path', { key: 'p1', d: 'M92 153C170 94 331 86 412 146Q415 166 411 184C344 132 183 130 99 183Q93 170 92 153Z' }), h('path', { key: 'p2', d: 'M20 139C8 127 24 108 37 119L56 137L69 116C78 101 99 114 89 130C48 195 113 232 303 233C246 247 190 260 144 274C81 263 30 238 30 205C30 189 39 176 47 169Q47 163 20 139Z' }), h('path', { key: 'p3', d: 'M429 136C424 119 448 114 453 131L458 152L476 139C491 128 506 151 491 161L468 177Q496 205 463 234C411 283 187 308 112 371Q87 357 70 330C149 266 407 239 432 187Q436 174 429 136Z' }), h('path', { key: 'p4', d: 'M37 253Q56 271 111 286Q79 299 60 314Q44 293 37 253ZM471 254C460 288 443 312 416 333Q353 328 295 308C363 292 440 277 471 254Z' }), h('path', { key: 'p5', d: 'M131 382Q173 356 250 336C287 346 351 361 396 363C328 430 213 441 131 382Z' }));
         /* ---------------- 挂载 ---------------- */
         function apply(ctx) {
             const slots = ctx.get('slots');
@@ -30143,6 +32885,8 @@ window.__ModuleLoader__.load({
         exports.PublicUrlCard = PublicUrlCard;
         exports.SetupWizard = SetupWizard;
         exports.HerTab = HerTab;
+        /** 204（G1-27 U47 B3）：梗库面板导出给假 DOM 契约测试（试查区只读） */
+        exports.MemesTab = MemesTab;
         /** 5.2：排障页筛选的渲染测试要直接渲染它 */
         exports.LogsTab = LogsTab;
         /** 频道发帖页：测试直接渲染，盯住「没数据也不白屏」和六张卡都在 */
@@ -30162,6 +32906,21 @@ window.__ModuleLoader__.load({
         exports.TalkTab = TalkTab;
         exports.SummaryTab = SummaryTab;
         exports.OverviewTab = OverviewTab;
+        /** 193 U65-3：用量图形化纯函数/常量/组件，Node 直测 */
+        exports.USAGE_RANGES = USAGE_RANGES;
+        exports.USAGE_SOURCE_LABELS = USAGE_SOURCE_LABELS;
+        exports.usageSliceDays = usageSliceDays;
+        exports.usageSeriesOf = usageSeriesOf;
+        exports.usageTotalsOf = usageTotalsOf;
+        exports.usageSlices = usageSlices;
+        exports.usageSourceShares = usageSourceShares;
+        exports.usageModelShares = usageModelShares;
+        exports.usageTableRows = usageTableRows;
+        exports.UsageTrendChart = UsageTrendChart;
+        exports.UsageCompositionChart = UsageCompositionChart;
+        exports.UsageSourceChart = UsageSourceChart;
+        exports.UsageModelChart = UsageModelChart;
+        exports.UsageTableFallback = UsageTableFallback;
         exports.FeatureGroup = FeatureGroup;
         exports.SecurityTab = SecurityTab;
         exports.CapsTab = CapsTab;
@@ -30193,6 +32952,10 @@ window.__ModuleLoader__.load({
         exports.PeopleTab = PeopleTab;
         exports.BackupTab = BackupTab;
         exports.MemoryTab = MemoryTab;
+        /** 236 U-01/U-08：审核页交互（陈旧 releasing 可重放、quota_exceeded 映射）直接渲染断言 */
+        exports.ReviewTab = ReviewTab;
+        exports.isReleasingStale = isReleasingStale;
+        exports.RELEASING_STALE_MS = RELEASING_STALE_MS;
         /**
          * 导出给测试盯住。这个函数出过一次「拿配置端口冒充实际端口」的事故——
          * 语法合法、渲染不炸、测试全绿，但面板在撒谎。纯函数才能被断言。
@@ -30215,12 +32978,41 @@ window.__ModuleLoader__.load({
         /* 个性化：纯函数导出给单测（渲染测试的假 React 不跑 effect，读不到真实 featOn） */
         exports.hiddenTabIds = hiddenTabIds;
         exports.orderTabs = orderTabs;
+        /** U65-1 导航右键菜单纯函数：排序共用 / 菜单项模型 / 视口夹取，导出给单测 */
+        exports.moveTabInGroup = moveTabInGroup;
+        exports.navMenuItemsOf = navMenuItemsOf;
+        exports.menuPos = menuPos;
+        /** U65 B1 页签链接动作纯函数：归一化 / 拼深链 / 复制 / 新标签页，导出给单测 */
+        exports.normalizeLinkTab = normalizeLinkTab;
+        exports.buildPanelLink = buildPanelLink;
+        exports.copyPanelLink = copyPanelLink;
+        exports.openPanelLink = openPanelLink;
+        /** U65 B3 固定到组顶 + 一级分组菜单纯函数，导出给单测 */
+        exports.PINS_KEY = PINS_KEY;
+        exports.readTabPins = readTabPins;
+        exports.writeTabPins = writeTabPins;
+        exports.togglePin = togglePin;
+        exports.applyPinnedOrder = applyPinnedOrder;
+        exports.groupMenuItemsOf = groupMenuItemsOf;
         exports.readUiPref = readUiPref;
+        /** U65 B2 页签重命名纯函数：校验 / 独立键读写 / 显示名解析 */
+        exports.sanitizeTabLabel = sanitizeTabLabel;
+        exports.readTabLabels = readTabLabels;
+        exports.writeTabLabels = writeTabLabels;
+        exports.setTabLabel = setTabLabel;
+        exports.tabDisplayName = tabDisplayName;
         exports.PROTECTED_TABS = PROTECTED_TABS;
         exports.ACCENT_PRESETS = ACCENT_PRESETS;
+        /** U65-2 外观实时预览：纯函数 + 个性化页组件导出给单测 */
+        exports.appearanceVarsOf = appearanceVarsOf;
+        exports.applyPreviewToRoot = applyPreviewToRoot;
+        exports.mergeCardBg = mergeCardBg;
+        exports.PersonalizeTab = PersonalizeTab;
         /** 扩展页主题快照（D1/D2）纯函数 + 令牌清单，导出给单测 */
         exports.EXT_THEME_TOKENS = EXT_THEME_TOKENS;
         exports.extThemeVarsOf = extThemeVarsOf;
+        /** 119：脚本停用行时间后缀纯函数，导出给单测 */
+        exports.scriptDisabledAtSuffix = scriptDisabledAtSuffix;
         exports.starScoreOf = starScoreOf;
         exports.mergeClientPage = mergeClientPage;
         exports.buildStarMap = buildStarMap;
@@ -30235,6 +33027,10 @@ window.__ModuleLoader__.load({
         exports.collectTags = collectTags;
         exports.Dropdown = Dropdown;
         exports.dropdownPos = dropdownPos;
+        exports.dbColWidth = dbColWidth;
+        exports.dbCellStyle = dbCellStyle;
+        exports.dbLongTextStyle = dbLongTextStyle;
+        exports.dbTableMinWidth = dbTableMinWidth;
         exports.ConfirmModal = ConfirmModal;
         /** 问题反馈弹窗：渲染测试要盯住「空数据不炸 + 四段齐全」 */
         exports.SupportModal = SupportModal;
@@ -30244,6 +33040,11 @@ window.__ModuleLoader__.load({
         exports.batchConfirmRowsOf = batchConfirmRowsOf;
         exports.batchTierRowsOf = batchTierRowsOf;
         exports.batchConfirmMessageOf = batchConfirmMessageOf;
+        /** 204（G1-27）：补全面板视角/请求体/确认文案纯函数 */
+        exports.supplementScopeView = supplementScopeView;
+        exports.supplementScopeTitle = supplementScopeTitle;
+        exports.supplementWriteBody = supplementWriteBody;
+        exports.supplementConfirmText = supplementConfirmText;
         return module.exports;
     },
 });
