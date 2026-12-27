@@ -1,5 +1,19 @@
 # EXTERNAL-REPORT-D9 · 官网交互与内容体验
 
+## 返工复验 · 2026-12-27
+
+**CodeHealth 待验。** 本地未提供 CodeScene MCP。下文先列修订结论，后附首轮报告供对照。
+
+R1 和 R6 对应提交 `d66b9e73`。市场拆出控件初始化、筛选、显示和地址状态管理，保留原表格降级。练习拆分身份、进程、权限和配置检查。站内链接检查分开收集与验证，即使解析失败也关闭检查页。
+
+`.github/workflows/pages-mirror.yml` 未改动。该流程沿用 Node 24、`npm ci`、`ROOST_SITE_MIRROR=1 npm run build`，构建完成后写禁止索引的 robots.txt，并只上传 dist。生产构建读取随仓内容，不运行 sync、preview:build 或 qa:*。主站基路径为 /，镜像基路径为 /site。独立的 site-quality.yml 在 PR 或手动触发时检查两种构建。qa:unit 用 Node 内置测试。qa:install 将 playwright-core 1.58.2 与 axe-core 4.11.1 装到 .cache/qa，qa:site 使用已有 Chrome。不会增加发布依赖、改锁文件、上传检查缓存或改变 Pages 部署权限。
+
+本机复用已安装依赖，离线执行 `npm run qa:unit` 7/7。分别设置 ROOST_SITE_MIRROR 为 0、1，各自执行 `npm run build` 后立即执行 `npm run qa:site`。主站 32,735,519 字节，镜像 32,748,276 字节，均为 191 文件、40 个 Astro 页面及 2 份静态预览 HTML。两份 HTML 相对路径清单完全相同。各站 12/12 通过，6,305 个引用和 39 个索引片段、零断链。合计 16 次 axe 扫描零违规。回执在 `evidence/rework/`。首轮同步四个上游产生的 43 份 HTML 另见第 9 节，与镜像直接使用的随仓快照分开统计。未触发远程工作流和发布。
+
+---
+
+## 首轮记录
+
 > **CodeHealth / CodeScene 待验。** 当前未提供 MCP，不登录、不安装全局服务。改前与改后评分、提交保护和改动集分析均未运行，不能判定 degraded。请验收方补跑。
 >
 > **上游重生成已补验。** 首轮单仓检查后，在隔离副本中使用四仓实际输入完成同步、双预览重建、主站和镜像构建及浏览器验收。第 9 节列出这轮复验。第 4 至 7 节保留原始随仓内容的测试结果。
