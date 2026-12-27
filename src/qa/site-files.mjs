@@ -52,6 +52,13 @@ async function indexSite(page) {
   return { ids, links, fragments };
 }
 
+function linkBroken(target, hash, ids) {
+  if (!target) return true;
+  if (!hash) return false;
+  if (!ids.has(target)) return false;
+  return !ids.get(target).has(hash);
+}
+
 function validateLinks({ ids, links, fragments }) {
   const broken = new Set();
   let internal = 0;
@@ -63,7 +70,7 @@ function validateLinks({ ids, links, fragments }) {
     internal++;
     const target = localFile(url.pathname);
     const hash = decodeURIComponent(url.hash.slice(1));
-    if (!target || (hash && ids.has(target) && !ids.get(target).has(hash))) {
+    if (linkBroken(target, hash, ids)) {
       broken.add(file + ' -> ' + link);
     }
   }
