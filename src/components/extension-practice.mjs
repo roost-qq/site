@@ -24,26 +24,22 @@ function checkIdentity(data, directory) {
   return '';
 }
 
-function isStringArray(value) {
-  if (!Array.isArray(value)) return false;
-  for (const item of value) if (typeof item !== 'string') return false;
-  return true;
-}
-
 function checkProcess(data) {
-  if ('env' in data) return '移除 env，环境变量由宿主注入。';
-  if (data.transport !== 'stdio') return '这次练习使用 stdio。streamable-http 的回环地址要求见下文 §3.2。';
-  if (!hasText(data.command)) return 'stdio 练习需要 command 和字符串数组 args。';
-  if (!isStringArray(data.args)) return 'stdio 练习需要 command 和字符串数组 args。';
+  const rules = [
+    ['env' in data, '移除 env，环境变量由宿主注入。'],
+    [data.transport !== 'stdio', '这次练习使用 stdio。streamable-http 的回环地址要求见下文 §3.2。'],
+    [!hasText(data.command), 'stdio 练习需要 command 和字符串数组 args。'],
+  ];
+  for (const [bad, message] of rules) if (bad) return message;
+  if (!Array.isArray(data.args)) return 'stdio 练习需要 command 和字符串数组 args。';
+  if (!data.args.every(arg => typeof arg === 'string')) return 'stdio 练习需要 command 和字符串数组 args。';
   return '';
 }
 
 function checkScopes(data, scopes) {
   if (!('scopes' in data)) return '';
-  if (!isStringArray(data.scopes)) return 'scopes 必须是 API §5 所列权限组成的数组，注意没有 message:read。';
-  if (!data.scopes.every(scope => scopes.includes(scope))) {
-    return 'scopes 必须是 API §5 所列权限组成的数组，注意没有 message:read。';
-  }
+  if (!Array.isArray(data.scopes)) return 'scopes 必须是 API §5 所列权限组成的数组，注意没有 message:read。';
+  if (!data.scopes.every(scope => scopes.includes(scope))) return 'scopes 必须是 API §5 所列权限组成的数组，注意没有 message:read。';
   return '';
 }
 

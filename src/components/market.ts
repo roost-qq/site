@@ -134,22 +134,22 @@ function bindControls(ui: Controls, render: (page: number, push?: boolean) => vo
   window.addEventListener('popstate', restore);
 }
 
-function isRowValid(row: HTMLTableRowElement, personas: boolean) {
+function isRowValid({ row, personas }: { row: HTMLTableRowElement; personas: boolean }) {
   if (row.cells.length !== (personas ? 5 : 6)) return false;
   return Boolean(row.querySelector('a[href]'));
 }
 
-function validRows(table: HTMLTableElement, personas: boolean) {
+function validRows({ table, personas }: { table: HTMLTableElement; personas: boolean }) {
   const rows = Array.from(table.tBodies[0]?.rows ?? []);
   if (!rows.length) return [];
-  if (!rows.every(row => isRowValid(row, personas))) return [];
+  if (!rows.every(row => isRowValid({ row, personas }))) return [];
   return rows;
 }
 
 // 复用同步生成的表格作为唯一数据源。格式不符时保留表格，避免空白页。
 export function enhanceMarket(root: HTMLElement, table: HTMLTableElement) {
   const personas = root.dataset.kind === 'personas';
-  const rows = validRows(table, personas);
+  const rows = validRows({ table, personas });
   if (!rows.length) return;
   const items = rows.map(row => readItem(row, personas));
   const ui = marketControls(root);
