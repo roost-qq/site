@@ -1,0 +1,133 @@
+---
+interface Props { personas: boolean }
+const { personas } = Astro.props;
+const title = personas ? '人格' : '插件';
+---
+
+<section id="market" class="not-content" data-pagefind-ignore hidden
+  data-kind={personas ? 'personas' : 'plugins'} aria-label={title + '目录'}>
+  <div class="filters">
+    <label class="search">
+      <span class="sr-only">搜索{title}</span>
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>
+      </svg>
+      <input type="search" placeholder={personas ? '搜索名称、ID 或标签' : '搜索名称、ID 或功能'} autocomplete="off" />
+    </label>
+    <label>{personas ? '标签' : '分类'}
+      <select name="tag"><option value="">全部</option></select>
+    </label>
+    <label>{personas ? '合集包' : '分级'}
+      <select name="group"><option value="">全部</option></select>
+    </label>
+    <label>排序
+      <select name="sort">
+        <option value="">目录顺序</option>
+        <option value="name">名称升序</option>
+        <option value="id">ID 升序</option>
+        {personas && <option value="long">字数从多到少</option>}
+        {personas && <option value="short">字数从少到多</option>}
+      </select>
+    </label>
+  </div>
+  <div class="summary">
+    <span role="status" aria-atomic="true" tabindex="-1"></span>
+    <button type="button" data-reset>清空筛选</button>
+  </div>
+  <ul role="list" aria-label={title + '列表'}></ul>
+  <nav aria-label="市场分页">
+    <button type="button" data-prev>上一页</button>
+    <select aria-label="跳转页码" name="page"></select>
+    <button type="button" data-next>下一页</button>
+  </nav>
+  <template>
+    <li>
+      <a></a>
+      <code></code>
+      <p></p>
+      <footer></footer>
+    </li>
+  </template>
+</section>
+
+<script>
+  import { enhanceMarket } from './market';
+  const market = document.querySelector<HTMLElement>('#market');
+  const table = document.querySelector<HTMLTableElement>('.sl-markdown-content table');
+  if (market && table) enhanceMarket(market, table);
+</script>
+
+<style>
+  #market {
+    margin-block: 1.25rem 2rem;
+    font-size: .9375rem;
+    container-type: inline-size;
+  }
+  .filters {
+    background: linear-gradient(140deg, var(--sl-color-accent-low), var(--sl-color-gray-6));
+    border: 1px solid var(--sl-color-hairline-shade);
+    border-radius: var(--roost-radius);
+    padding: 1rem;
+    display: grid;
+    gap: .75rem;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .search { grid-column: 1 / -1; position: relative; }
+  svg { position: absolute; left: .9rem; top: 50%; transform: translateY(-50%); }
+  label { display: grid; gap: .3rem; font-weight: 600; font-size: .85rem; }
+  input, select, button {
+    min-width: 0;
+    min-height: 2.75rem;
+    background: var(--sl-color-black);
+    border: 1px solid var(--sl-color-hairline-shade);
+    padding: .45rem .75rem;
+    font: inherit;
+    font-size: 1rem;
+    color: var(--sl-color-white);
+  }
+  input { padding-left: 2.65rem; font-weight: 400; }
+  input::placeholder { color: var(--sl-color-text); opacity: 1; }
+  button, select { cursor: pointer; }
+  button { border-radius: 999px; color: var(--sl-color-accent-high); font-size: .9rem; font-weight: 600; }
+  button:disabled { cursor: default; opacity: .55; }
+  :is(input, select, button:enabled):hover { border-color: var(--sl-color-accent); }
+  .summary, nav:not([hidden]), footer { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+  .summary { justify-content: space-between; margin-block: .5rem; }
+  [data-reset] { background: transparent; border: none; }
+  [data-reset]:hover, a:hover { text-decoration: underline; }
+  ul { padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: .85rem; }
+  li {
+    list-style: none;
+    background: var(--sl-color-black);
+    border: 1px solid var(--sl-color-hairline);
+    border-radius: var(--roost-radius);
+    box-shadow: var(--sl-shadow-sm);
+    padding: 1rem 1.1rem;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    overflow-wrap: anywhere;
+    gap: .45rem;
+  }
+  li:hover, li:focus-within { border-color: var(--sl-color-accent); box-shadow: var(--sl-shadow-md); }
+  li a { font-size: 1.1rem; font-weight: 650; text-decoration: none; color: var(--sl-color-accent-high); }
+  li a::after { content: ' ↗' / ''; font-size: .9rem; }
+  code { font-size: .82rem; }
+  footer { margin-top: auto; font-size: .84rem; padding-top: .5rem; }
+  footer :global(span) {
+    color: var(--sl-color-accent-high);
+    background: var(--sl-color-accent-low);
+    border-radius: 999px;
+    padding: .15rem .55rem;
+  }
+  nav { justify-content: center; margin-top: 1.25rem; }
+  nav select { font-size: .9rem; }
+  @container (width < 26rem) {
+    .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: .75rem; }
+    label:last-child { grid-column: 1 / -1; }
+    nav :is(button, select) { padding-inline: .55rem; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    li { transition: border-color .18s, box-shadow .18s; }
+  }
+</style>

@@ -1,0 +1,10 @@
+---
+import MarkdownContent from '@astrojs/starlight/components/MarkdownContent.astro';
+import Market from './Market.astro';
+
+const { id } = Astro.locals.starlightRoute.entry;
+const isMarket = id === 'market/plugins' || id === 'market/personas';
+---
+
+{isMarket && <Market personas={id === 'market/personas'} />}
+<MarkdownContent><slot /></MarkdownContent>

@@ -366,7 +366,7 @@ nav[aria-label='Sidebar'] a,
 }
 
 /* ---- 正文圆角 ---- */
-.sl-markdown-content table { border-radius: 12px; overflow: hidden; }
+.sl-markdown-content table { border-radius: 12px; overflow-x: auto; }
 .sl-markdown-content pre,
 .sl-markdown-content :not(pre) > code { border-radius: 10px; }
 .sl-markdown-content .notice { border-radius: 12px; }
