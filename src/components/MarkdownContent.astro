@@ -1,10 +1,12 @@
 ---
 import MarkdownContent from '@astrojs/starlight/components/MarkdownContent.astro';
 import Market from './Market.astro';
+import ExtensionPractice from './ExtensionPractice.astro';
 
 const { id } = Astro.locals.starlightRoute.entry;
 const isMarket = id === 'market/plugins' || id === 'market/personas';
 ---
 
 {isMarket && <Market personas={id === 'market/personas'} />}
+{id === 'projects/host/writing-an-extension' && <ExtensionPractice />}
 <MarkdownContent><slot /></MarkdownContent>
