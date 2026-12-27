@@ -234,10 +234,7 @@ function syncDocs() {
   return count;
 }
 
-function syncPluginsMarket() {
-  const repoDir = path.join(reposRoot, 'qq-bot-roost-plugins');
-  const data = JSON.parse(fs.readFileSync(path.join(repoDir, 'index.json'), 'utf8'));
-  const categories = JSON.parse(fs.readFileSync(path.join(repoDir, 'categories.json'), 'utf8'));
+function syncPluginsMarket(data, categories) {
   const plugins = data.plugins ?? [];
   const lines = [
     '---',
@@ -260,9 +257,7 @@ function syncPluginsMarket() {
   return plugins.length;
 }
 
-function syncPersonasMarket() {
-  const repoDir = path.join(reposRoot, 'dsh-roost-personas');
-  const data = JSON.parse(fs.readFileSync(path.join(repoDir, 'index.json'), 'utf8'));
+function syncPersonasMarket(data) {
   const personas = data.personas ?? [];
   const packs = data.packs ?? [];
   const lines = [
@@ -286,8 +281,23 @@ function syncPersonasMarket() {
   return personas.length;
 }
 
+// 站点可独立检出。先确认源仓与市场索引可用，再清理上一次同步的副本。
+const required = PROJECTS.flatMap(({ repo, id }) => [
+  repo + '/README.md',
+  ...(id === 'personas-repo' ? [] : [repo + '/docs']),
+]);
+const missing = required.filter(rel => !fs.existsSync(path.join(reposRoot, rel)));
+if (missing.length) throw new Error('缺少同步源，已保留站点副本：' + missing.join(', '));
+const readIndex = rel => JSON.parse(fs.readFileSync(path.join(reposRoot, rel), 'utf8'));
+const plugins = readIndex('qq-bot-roost-plugins/index.json');
+const categories = readIndex('qq-bot-roost-plugins/categories.json');
+const personas = readIndex('dsh-roost-personas/index.json');
+if (!Array.isArray(plugins.plugins) || !Array.isArray(personas.personas) || !categories) {
+  throw new Error('市场索引结构异常，已保留站点副本');
+}
+
 removeGenerated();
 const docCount = syncDocs();
-const pluginCount = syncPluginsMarket();
-const personaCount = syncPersonasMarket();
+const pluginCount = syncPluginsMarket(plugins, categories);
+const personaCount = syncPersonasMarket(personas);
 console.log(`synced ${docCount} docs, ${pluginCount} plugins, ${personaCount} personas -> ${docsRoot}`);
