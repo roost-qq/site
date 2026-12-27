@@ -29,6 +29,11 @@ function copyFile(src, dst) {
   fs.copyFileSync(src, dst);
 }
 
+// 在覆盖任何一个预览之前检查两套输入，允许站点单独检出后直接 build。
+const missing = [path.join(FW_SRC, 'index.html'), path.join(FW_SRC, 'app.js'), HOST_SRC]
+  .filter(file => !fs.existsSync(file)).map(file => path.relative(DOULUO, file));
+if (missing.length) throw new Error('缺少预览源，已保留站点副本：' + missing.join(', '));
+
 /* 1. 共享编造测试数据与两套面板联动垫片 */
 fs.mkdirSync(OUT, { recursive: true });
 copyFile(path.join(SRC, 'demo-data.js'), path.join(OUT, 'demo-data.js'));

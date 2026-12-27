@@ -1,0 +1,163 @@
+---
+import { getEntry } from 'astro:content';
+
+const guide = Astro.locals.starlightRoute.entry.body ?? '';
+const api = (await getEntry('docs', 'projects/host/api'))?.body ?? '';
+const example = guide.match(/### 3\.2 [^\n]*\n+\x60{3}json\n([\s\S]+?)\n\x60{3}/)?.[1];
+const scopeTable = api.match(/## 5\. scope\n([\s\S]+?)\n## 6\./)?.[1] ?? '';
+const scopes = [...scopeTable.matchAll(/^- `([\w:]+)`/gm)].map(match => match[1]);
+if (!example || !scopes.includes('state:read')) throw new Error('请核对教程 §3.2 与 API §5 的练习来源');
+const { id } = JSON.parse(example);
+---
+
+<section id="practice" aria-label="天气扩展练习" data-scopes={scopes.join(' ')} data-pagefind-ignore hidden>
+  <header><strong>动手试一试 · 天气扩展</strong><span>离线练习</span></header>
+  <p>用下文 §3 的示例走一遍流程。仅在本页检查常见错误，不执行代码、不保存输入。请勿填写真实密钥。</p>
+  <ol aria-label="练习进度">
+    <li aria-current="step">1　清单</li><li>2　工具</li><li>3　模拟</li>
+  </ol>
+  <div data-step>
+    <label>扩展目录名<input name="directory" value={id} autocomplete="off" /></label>
+    <label>plugin.json<textarea rows="12" spellcheck="false" autocomplete="off">{example}</textarea></label>
+    <p>试试改错 serverName，或添加带 default 的 secret 字段。权限名见 <a href="/projects/host/api/">扩展 API §5</a>。</p>
+    <p role="alert"></p>
+    <div class="actions">
+      <button type="button" data-check>检查并继续</button>
+      <button type="button" data-reset>恢复示例</button>
+    </div>
+  </div>
+  <div data-step hidden>
+    <strong tabindex="-1">基本检查通过</strong>
+    <p>按 §3.3 的 server.mjs 声明 forecast 工具，模型看到的名称为</p>
+    <code></code>
+    <p>工具名由扩展 id 和工具名拼成。名称重复、输入 Schema 无效或进程启动失败都可能让工具不可见。日志写到 stderr，stdout 留给协议。</p>
+    <fieldset>
+      <legend>换成 inprocess 扩展，怎样让 __context 每轮生效？</legend>
+      <button type="button" data-async>返回 Promise</button>
+      <button type="button" data-sync>同步返回文本</button>
+    </fieldset>
+    <p role="status"></p>
+    <div class="actions">
+      <button type="button" data-next disabled>模拟工具调用</button>
+      <button type="button" data-back>修改清单</button>
+    </div>
+  </div>
+  <div data-step hidden>
+    <strong tabindex="-1">模拟 forecast 的返回值</strong>
+    <label>城市<input name="city" value="上海" maxlength="48" autocomplete="off" /></label>
+    <output aria-live="polite"></output>
+    <p>这里直接套用 §3.3 的固定天气示例。真实开发时，修改清单或代码后要在 DSH 侧重连或重启。</p>
+    <div class="actions"><button type="button" data-again>回到清单</button></div>
+  </div>
+</section>
+
+<script>
+  import { checkManifest } from './extension-practice.mjs';
+
+  function setup(root: HTMLElement) {
+    const steps = root.querySelectorAll<HTMLElement>('[data-step]');
+    const progress = root.querySelectorAll('li');
+    const directory = root.querySelector<HTMLInputElement>('[name=directory]')!;
+    const text = root.querySelector('textarea')!;
+    const error = root.querySelector<HTMLElement>('[role=alert]')!;
+    const hint = root.querySelector<HTMLElement>('[role=status]')!;
+    const button = (key: string) => root.querySelector<HTMLButtonElement>('[data-' + key + ']')!;
+    const next = button('next');
+    const show = (step: number) => {
+      steps.forEach((panel, i) => {
+        panel.hidden = i !== step;
+        if (step === i) progress[i].setAttribute('aria-current', 'step');
+        else progress[i].removeAttribute('aria-current');
+      });
+      steps[step].querySelector<HTMLElement>('strong, input')?.focus();
+    };
+    button('reset').onclick = () => {
+      directory.value = directory.defaultValue;
+      text.value = text.defaultValue;
+      error.textContent = '';
+      directory.focus();
+    };
+    button('check').onclick = () => {
+      error.textContent = checkManifest(text.value, directory.value, root.dataset.scopes!.split(' '));
+      if (error.textContent) return;
+      root.querySelector('code')!.textContent = 'mcp__' + directory.value + '__forecast';
+      next.disabled = true;
+      hint.textContent = '';
+      show(1);
+    };
+    button('async').onclick = () => {
+      next.disabled = true;
+      hint.textContent = '宿主同步取值，async 返回的 Promise 不会注入。再试一次。';
+    };
+    button('sync').onclick = () => {
+      next.disabled = false;
+      hint.textContent = '答对了。__context 同步返回文本，单段最多 2000 字。首次需要预热，第二轮起生效。';
+    };
+    button('back').onclick = button('again').onclick = () => show(0);
+    next.onclick = () => show(2);
+    const city = root.querySelector<HTMLInputElement>('[name=city]')!;
+    const simulate = () => {
+      root.querySelector('output')!.textContent = (city.value || '某个城市') + '：晴，20℃';
+    };
+    city.addEventListener('input', simulate);
+    simulate();
+    root.hidden = false;
+  }
+  const practice = document.querySelector<HTMLElement>('#practice');
+  if (practice) setup(practice);
+</script>
+
+<style>
+  #practice {
+    background: var(--sl-color-black);
+    border: 1px solid var(--sl-color-hairline-shade);
+    border-radius: var(--roost-radius);
+    padding: clamp(.9rem, 3vw, 1.5rem);
+    margin-bottom: 2rem;
+    box-shadow: var(--sl-shadow-sm);
+    overflow-wrap: anywhere;
+  }
+  header, .actions, ol { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+  header { justify-content: space-between; }
+  strong { color: var(--sl-color-white); font-size: 1.15rem; }
+  header span, li[aria-current], output, code { color: var(--sl-color-accent-high); background: var(--sl-color-accent-low); }
+  li, header span { padding: .35rem .65rem; border-radius: 999px; font-size: .875rem; font-weight: 600; }
+  li { flex: 1; text-align: center; background: var(--sl-color-gray-6); }
+  ol { list-style: none; margin-block: 1.2rem; padding: 0; }
+  [data-step]:not([hidden]) { display: grid; gap: .85rem; grid-template-columns: minmax(0, 1fr); }
+  header + p { margin-top: .65rem; }
+  p { font-size: .9375rem; }
+  label { display: grid; gap: .3rem; font-weight: 600; }
+  textarea, input, code, output {
+    background-color: var(--sl-color-gray-6);
+    border: 1px solid var(--sl-color-hairline);
+    font: 400 1rem/1.5 var(--sl-font-mono);
+    padding: .65rem;
+    width: 100%;
+    min-width: 0;
+    color: var(--sl-color-white);
+    border-radius: .65rem;
+  }
+  textarea { resize: vertical; }
+  fieldset { border: none; min-width: 0; padding: 0; }
+  button {
+    background: var(--sl-color-black);
+    color: var(--sl-color-accent-high);
+    border: 1px solid var(--sl-color-hairline-shade);
+    padding: .6rem .95rem;
+    border-radius: 999px;
+    cursor: pointer;
+    min-height: 2.75rem;
+    font: inherit;
+  }
+  fieldset button { margin: .5rem .35rem 0 0; }
+  .actions button:first-child { color: var(--sl-color-text-invert); background: var(--sl-color-accent-high); }
+  button:disabled { opacity: .55; cursor: default; }
+  button:enabled:hover { border-color: var(--sl-color-accent); box-shadow: var(--sl-shadow-md); }
+  [role]:empty { margin: 0; height: 0; }
+  [role=alert]:not(:empty), [role=status]:not(:empty) {
+    color: var(--sl-color-white);
+    border-inline-start: 3px solid var(--sl-color-accent);
+    padding-left: .7rem;
+  }
+</style>

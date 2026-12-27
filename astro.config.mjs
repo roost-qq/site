@@ -1,7 +1,6 @@
 // @ts-check
 import fs from 'node:fs';
 import path from 'node:path';
-import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
@@ -10,7 +9,7 @@ import starlight from '@astrojs/starlight';
 const isMirror = process.env.ROOST_SITE_MIRROR === '1';
 const MIRROR_BASE = '/site';
 
-// Astro 的 base 只作用于组件生成的链接，手写绝对路径（head 图标、MDX/同步文档内的站内链接）与 Pagefind 结果 URL 需补前缀
+// Astro 的 base 只作用于组件生成的链接，手写绝对路径（head 图标、MDX/同步文档内的站内链接）需补前缀
 function mirrorAbsolutePaths() {
 	return {
 		name: 'roost-mirror-absolute-paths',
@@ -37,17 +36,6 @@ function mirrorAbsolutePaths() {
 					}
 				};
 				walk(root);
-
-				const fragments = path.join(root, 'pagefind', 'fragment');
-				if (fs.existsSync(fragments)) {
-					for (const name of fs.readdirSync(fragments)) {
-						if (!name.endsWith('.pf_fragment')) continue;
-						const full = path.join(fragments, name);
-						const raw = zlib.gunzipSync(fs.readFileSync(full)).toString('utf8');
-						const fixed = raw.replace(/("url":")(\/(?!\/|site\/|site"))/g, `$1${MIRROR_BASE}/`);
-						if (fixed !== raw) fs.writeFileSync(full, zlib.gzipSync(fixed));
-					}
-				}
 			},
 		},
 	};
@@ -60,6 +48,7 @@ export default defineConfig({
 	integrations: [
 		starlight({
 			title: '栖 Roost',
+			locales: { root: { label: '简体中文', lang: 'zh-CN' } },
 			logo: { src: './src/assets/roost.svg', alt: 'Roost 鸟巢标志' },
 			head: [
 				{ tag: 'link', attrs: { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' } },
@@ -70,6 +59,7 @@ export default defineConfig({
 			],
 			customCss: ['./src/styles/custom.css'],
 			components: {
+				MarkdownContent: './src/components/MarkdownContent.astro',
 				ThemeSelect: './src/components/ThemeSelect.astro',
 			},
 			social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/roost-qq' }],
@@ -94,7 +84,7 @@ export default defineConfig({
 				},
 			],
 		}),
-		// 放在 Starlight 之后，确保 Pagefind 索引生成后再补 /site 前缀
+		// Pagefind 保留站内路径，Starlight 搜索组件会在运行时拼接 BASE_URL。
 		...(isMirror ? [mirrorAbsolutePaths()] : []),
 	],
 });

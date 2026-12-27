@@ -1,0 +1,33 @@
+name: 站点质量检查
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        mirror: ['0', '1']
+    env:
+      ASTRO_TELEMETRY_DISABLED: '1'
+      ROOST_SITE_MIRROR: ${{ matrix.mirror }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run qa:unit
+      - run: npm run build
+      - run: npm run qa:install
+      - run: npm run qa:site

@@ -9,7 +9,10 @@
     "preview": "astro preview",
     "astro": "astro",
     "sync": "node scripts/sync-content.mjs",
-    "preview:build": "node scripts/build-preview.mjs"
+    "preview:build": "node scripts/build-preview.mjs",
+    "qa:unit": "node --test --test-reporter=spec src/qa/*.test.mjs",
+    "qa:install": "npm install --prefix .cache/qa --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.58.2 axe-core@4.11.1",
+    "qa:site": "node --test --test-reporter=spec src/qa/site.spec.mjs"
   },
   "dependencies": {
     "@astrojs/starlight": "^0.43.4",
