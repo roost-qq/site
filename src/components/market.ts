@@ -49,12 +49,7 @@ function sortItems(items: Item[], sort: string) {
   }
 }
 
-// 复用同步生成的表格作为唯一数据源。格式不符时保留表格，避免空白页。
-export function enhanceMarket(root: HTMLElement, table: HTMLTableElement) {
-  const personas = root.dataset.kind === 'personas';
-  const rows = Array.from(table.tBodies[0]?.rows ?? []);
-  if (!rows.length || rows.some(row => row.cells.length !== (personas ? 5 : 6) || !row.querySelector('a[href]'))) return;
-  const items = rows.map(row => readItem(row, personas));
+function marketControls(root: HTMLElement) {
   const template = root.querySelector('template')!;
   const list = root.querySelector('ul')!;
   const status = root.querySelector<HTMLElement>('[role="status"]')!;
@@ -64,38 +59,50 @@ export function enhanceMarket(root: HTMLElement, table: HTMLTableElement) {
   const choices = [tag, group, sort];
   const prev = root.querySelector<HTMLButtonElement>('[data-prev]')!;
   const next = root.querySelector<HTMLButtonElement>('[data-next]')!;
-  addChoices(tag, items.flatMap(item => item.tags), true);
-  addChoices(group, items.map(item => item.group), false);
+  return { root, template, list, status, search, tag, group, sort, jump, choices, prev, next };
+}
 
-  function render(requested: number, push = false) {
-    const words = normalize(search.value).split(/\s+/);
-    const matches = items.filter(item =>
-      (!tag.value || item.tags.includes(tag.value)) &&
-      (!group.value || item.group === group.value) &&
-      words.every(word => item.text.includes(word)));
-    sortItems(matches, sort.value);
-    const pages = Math.max(1, Math.ceil(matches.length / size));
-    const page = Number.isSafeInteger(requested) ? Math.min(Math.max(1, requested), pages) : 1;
-    const start = (page - 1) * size;
-    list.replaceChildren(...matches.slice(start, start + size).map(item => card(item, template, personas)));
-    status.textContent = matches.length
-      ? '共 ' + matches.length + ' 项 · 第 ' + page + ' / ' + pages + ' 页'
-      : '没有匹配项，试试减少关键词或清空筛选。';
-    prev.disabled = page === 1;
-    next.disabled = page === pages;
-    jump.replaceChildren(...Array.from({ length: pages }, (_, i) => new Option('第 ' + (i + 1) + ' 页', String(i + 1))));
-    jump.value = String(page);
-    root.querySelector('nav')!.hidden = pages === 1;
+type Controls = ReturnType<typeof marketControls>;
 
-    const url = new URL(location.href);
-    const state = { q: search.value, tag: tag.value, group: group.value, sort: sort.value, page: page > 1 ? String(page) : '' };
-    for (const [key, value] of Object.entries(state)) {
-      if (value) url.searchParams.set(key, value);
-      else url.searchParams.delete(key);
-    }
-    if (url.href !== location.href) history[push ? 'pushState' : 'replaceState'](history.state, '', url);
+function filterMarket(items: Item[], { search, tag, group, sort }: Controls, requested: number) {
+  const words = normalize(search.value).split(/\s+/);
+  const matches = items.filter(item =>
+    (!tag.value || item.tags.includes(tag.value)) &&
+    (!group.value || item.group === group.value) &&
+    words.every(word => item.text.includes(word)));
+  sortItems(matches, sort.value);
+  const pages = Math.max(1, Math.ceil(matches.length / size));
+  const page = Number.isSafeInteger(requested) ? Math.min(Math.max(1, requested), pages) : 1;
+  return { matches, pages, page };
+}
+
+function showResults(ui: Controls, results: ReturnType<typeof filterMarket>, personas: boolean) {
+  const { root, template, list, status, prev, next, jump } = ui;
+  const { matches, pages, page } = results;
+  const start = (page - 1) * size;
+  list.replaceChildren(...matches.slice(start, start + size).map(item => card(item, template, personas)));
+  status.textContent = matches.length
+    ? '共 ' + matches.length + ' 项 · 第 ' + page + ' / ' + pages + ' 页'
+    : '没有匹配项，试试减少关键词或清空筛选。';
+  prev.disabled = page === 1;
+  next.disabled = page === pages;
+  jump.replaceChildren(...Array.from({ length: pages }, (_, i) => new Option('第 ' + (i + 1) + ' 页', String(i + 1))));
+  jump.value = String(page);
+  root.querySelector('nav')!.hidden = pages === 1;
+}
+
+function saveFilters({ search, tag, group, sort }: Controls, page: number, push: boolean) {
+  const url = new URL(location.href);
+  const state = { q: search.value, tag: tag.value, group: group.value, sort: sort.value, page: page > 1 ? String(page) : '' };
+  for (const [key, value] of Object.entries(state)) {
+    if (value) url.searchParams.set(key, value);
+    else url.searchParams.delete(key);
   }
+  if (url.href !== location.href) history[push ? 'pushState' : 'replaceState'](history.state, '', url);
+}
 
+function bindControls(ui: Controls, render: (page: number, push?: boolean) => void) {
+  const { root, status, search, choices, jump, prev, next } = ui;
   function restore() {
     const params = new URLSearchParams(location.search);
     search.value = params.get('q') ?? '';
@@ -113,8 +120,6 @@ export function enhanceMarket(root: HTMLElement, table: HTMLTableElement) {
   }
 
   restore();
-  table.replaceWith(root);
-  root.hidden = false;
   search.addEventListener('input', () => render(1));
   for (const choice of choices) choice.addEventListener('change', () => render(1, true));
   root.querySelector('[data-reset]')!.addEventListener('click', () => {
@@ -127,4 +132,22 @@ export function enhanceMarket(root: HTMLElement, table: HTMLTableElement) {
   next.addEventListener('click', () => goTo(Number(jump.value) + 1));
   jump.addEventListener('change', () => goTo(Number(jump.value)));
   window.addEventListener('popstate', restore);
+}
+
+// 复用同步生成的表格作为唯一数据源。格式不符时保留表格，避免空白页。
+export function enhanceMarket(root: HTMLElement, table: HTMLTableElement) {
+  const personas = root.dataset.kind === 'personas';
+  const rows = Array.from(table.tBodies[0]?.rows ?? []);
+  if (!rows.length || rows.some(row => row.cells.length !== (personas ? 5 : 6) || !row.querySelector('a[href]'))) return;
+  const items = rows.map(row => readItem(row, personas));
+  const ui = marketControls(root);
+  addChoices(ui.tag, items.flatMap(item => item.tags), true);
+  addChoices(ui.group, items.map(item => item.group), false);
+  bindControls(ui, (requested, push = false) => {
+    const results = filterMarket(items, ui, requested);
+    showResults(ui, results, personas);
+    saveFilters(ui, results.page, push);
+  });
+  table.replaceWith(root);
+  root.hidden = false;
 }

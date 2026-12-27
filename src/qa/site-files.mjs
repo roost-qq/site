@@ -21,8 +21,19 @@ async function parse(page, html) {
   }, html);
 }
 
-export async function checkLinks(context) {
-  const page = await context.newPage();
+function cssResources(file, links) {
+  for (const [, link] of read(file).matchAll(/url\(\s*["']?([^"'\s)]+)/g)) {
+    if (!link.startsWith('#')) links.push([file, link]);
+  }
+}
+
+function fragmentLink(file) {
+  const payload = gunzipSync(readFileSync(join(root, file))).toString();
+  const { url } = JSON.parse(payload.slice(payload.indexOf('{')));
+  return base + url;
+}
+
+async function indexSite(page) {
   const ids = new Map();
   const links = [];
   let fragments = 0;
@@ -32,21 +43,20 @@ export async function checkLinks(context) {
       ids.set(file, new Set(doc.ids));
       for (const link of doc.links) links.push([file, link]);
     } else if (file.endsWith('.css')) {
-      for (const [, link] of read(file).matchAll(/url\(\s*["']?([^"'\s)]+)/g)) {
-        if (!link.startsWith('#')) links.push([file, link]);
-      }
+      cssResources(file, links);
     } else if (file.endsWith('.pf_fragment')) {
-      const payload = gunzipSync(readFileSync(join(root, file))).toString();
-      const { url } = JSON.parse(payload.slice(payload.indexOf('{')));
-      links.push([file, base + url]);
+      links.push([file, fragmentLink(file)]);
       fragments++;
     }
   }
-  await page.close();
+  return { ids, links, fragments };
+}
+
+function validateLinks({ ids, links, fragments }) {
   const broken = new Set();
   let internal = 0;
   for (const [file, link] of links) {
-    // 上游教程中包含 http://… 之类的占位地址，门禁只验证站内目标。
+    // 上游教程有占位地址，仅检查站内目标。
     if (/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(link)) continue;
     const url = new URL(link, urlFor(file));
     if (url.origin !== origin) continue;
@@ -60,6 +70,15 @@ export async function checkLinks(context) {
   console.log({ html: ids.size, internal, fragments, broken: broken.size });
   assert.ok(ids.size >= 42 && fragments >= 39, '缺少站点页面或 Pagefind 索引');
   assert.deepEqual([...broken], []);
+}
+
+export async function checkLinks(context) {
+  const page = await context.newPage();
+  try {
+    validateLinks(await indexSite(page));
+  } finally {
+    await page.close();
+  }
 }
 
 export function checkBudget() {
