@@ -60,6 +60,7 @@ export default defineConfig({
 	integrations: [
 		starlight({
 			title: '栖 Roost',
+			locales: { root: { label: '简体中文', lang: 'zh-CN' } },
 			logo: { src: './src/assets/roost.svg', alt: 'Roost 鸟巢标志' },
 			head: [
 				{ tag: 'link', attrs: { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' } },

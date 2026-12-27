@@ -55,7 +55,7 @@ html:root[data-theme='light'] {
 	--sl-color-accent: #2b7fd4;
 	--sl-color-accent-high: #1a5fa8;
 	--sl-color-text: var(--sl-color-gray-2);
-	--sl-color-text-accent: var(--sl-color-accent);
+	--sl-color-text-accent: var(--sl-color-accent-high);
 	--sl-color-text-invert: #ffffff;
 	--sl-color-bg: #f6faff;
 	--sl-color-bg-nav: rgba(255, 255, 255, 0.86);
@@ -339,8 +339,8 @@ html .hero .actions {
 	box-shadow: var(--sl-shadow-md);
 }
 .hero .sl-link-button.primary {
-	background: var(--sl-color-accent) !important;
-	color: #ffffff !important;
+	background: var(--sl-color-accent-high) !important;
+	color: var(--sl-color-text-invert) !important;
 	box-shadow: 0 8px 20px -10px rgba(43, 127, 212, 0.6);
 }
 .hero .sl-link-button.primary:hover {
@@ -352,15 +352,13 @@ html .hero .actions {
 }
 
 /* ---- 侧边栏当前项胶囊 ---- */
-nav[aria-label='Sidebar'] a[aria-current='page'],
-.sl-sidebar a[aria-current='page'] {
+nav.sidebar a[aria-current='page'] {
 	border-radius: 999px !important;
 	background: var(--sl-color-accent-low) !important;
-	color: var(--sl-color-accent) !important;
+	color: var(--sl-color-accent-high) !important;
 	font-weight: 600;
 }
-nav[aria-label='Sidebar'] a,
-.sl-sidebar a {
+nav.sidebar a {
 	border-radius: 999px;
 	transition: background-color .2s var(--roost-ease);
 }
@@ -405,4 +403,12 @@ html[data-theme='dark'] .roost-pill {
 	border: 1px solid var(--sl-color-hairline);
 	background: var(--sl-color-gray-6) url('/roost.svg') center / 78% no-repeat;
 	border-radius: 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	body, .card, .hero .sl-link-button, nav.sidebar a, .sl-markdown-content a,
+	.roost-theme-trigger, .roost-theme-caret {
+		transition: none;
+	}
+	.card:hover, .hero .sl-link-button:hover { transform: none; }
 }
