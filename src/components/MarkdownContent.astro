@@ -5,8 +5,17 @@ import ExtensionPractice from './ExtensionPractice.astro';
 
 const { id } = Astro.locals.starlightRoute.entry;
 const isMarket = id === 'market/plugins' || id === 'market/personas';
+// 已同步的宿主 README 中，两个图片徽章的外层链接仍相对于源仓根目录。
+const overview = id === 'projects/host/overview'
+  ? (await Astro.slots.render('default')).replace(
+      /<a href="(package\.json|LICENSE)"/g,
+      '<a href="https://github.com/roost-qq/dsh-roost/blob/main/$1"',
+    )
+  : undefined;
 ---
 
 {isMarket && <Market personas={id === 'market/personas'} />}
 {id === 'projects/host/writing-an-extension' && <ExtensionPractice />}
-<MarkdownContent><slot /></MarkdownContent>
+<MarkdownContent>
+  {overview === undefined ? <slot /> : <Fragment set:html={overview} />}
+</MarkdownContent>
