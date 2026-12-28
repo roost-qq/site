@@ -7,7 +7,7 @@ title: "dsh-roost 扩展 API"
 > 本文件由 `scripts/build-ext-docs.mjs` **从源码生成**，不要手改。
 > 改端点 / scope / 清单字段后跑 `node scripts/build-ext-docs.mjs`，CI 用 `--check` 校验。
 >
-> 对应版本：`1.5.0`
+> 对应版本：`1.5.1`
 
 ## 1. 扩展是什么
 
@@ -194,6 +194,7 @@ title: "dsh-roost 扩展 API"
 | POST | `/v1/subscriptions/register` | `subscriptions:write` | ✅ 可用 | 注册 / 更新**这个扩展自己**的订阅来源：`{ id, name, emptyHint?, features:[{ id, name, description?, identity?, origins? }] }`；来源 id 按令牌 `extId` 归属（同名被占回 403）。origins 可写完整会话五元组，也可只写 `{ type, id }`（`platform` / `botId` / `selfId` 由宿主按当前 bot 身份补齐），并支持别名 `{ type:"private", id:"owner" }`（主人的私聊，也可写 `me` / `@owner` / `private`）与 `{ type:"group", id:"recent" }`（最近有 `group_push` 授权的群，也可写 `recent-group` / `group:recent`；`group:<chatId>` 去前缀按真群号用）。别名解析不到（没配主人 / 没有授权群）时该条 origin 被跳过、其余照常，全部跳过则 `origins: []`；其它非法会话仍 400。响应回显解析并补齐后的会话五元组。`callbacks`（cancel / deduplicate）暂不支持，传了回 `unsupported`。来源只存内存，重启后需重新注册 |
 | POST | `/v1/subscriptions/unregister` | `subscriptions:write` | ✅ 可用 | 注销**这个扩展自己**的来源：`{ id }`（兼容 `source` 别名）；幂等，别人的来源一律 403 |
 | POST | `/v1/tts` | `say:write` | ✅ 可用 | 把一句话合成语音，**只返回字节不发出去**：`{ text }`（≤500 字）→ `{ audio(base64), contentType, bytes, provider, silk }` |
+| POST | `/v1/turn-request` | `proactive:write` | ✅ 可用 | 请求一次无工具群回合（pluginCall），另需 `agent:write`、`message:write` 与主人指定扩展/群配对。请求体仅收 `{requestId,chatId,reason,context}`；请求号取 `requestId`，缺省取头 `x-request-id`，两者都给且不一致回 `400`，24 小时内同号不重发。详见 接话判定第二波。 |
 | GET | `/v1/usage` | `state:read` | ✅ 可用 | 模型用量与花费，`?days=`（1–90，默认 7） |
 | GET | `/v1/whoami` | （任意有效令牌） | ✅ 可用 | 回显令牌身份（不含 hash / 明文） |
 
@@ -201,7 +202,7 @@ title: "dsh-roost 扩展 API"
 
 ### 幂等与限频
 
-- 请求体带 `requestId`（或头 `x-request-id`）→ **24 小时**内重复投递不重复执行（内存 LRU 500 条），直接回首次结果；
+- 请求号取请求体 `requestId`，缺省取头 `x-request-id` → **24 小时**内重复投递不重复执行（内存 LRU 500 条），直接回首次结果；通用端点正文优先于请求头，`POST /v1/turn-request` 两者都给时必须一致（否则回 `400`），并按同一请求号写持久回执（见 接话判定第二波）；
 - 每客户端 **120 次/60 秒**滑动窗口，超了回 `429` + `retry-after`；
 - 请求体上限 **2 MB**，超过回 `413`；
 - 幂等短路在限频之前：重复投递不再消耗配额。
@@ -264,3 +265,26 @@ title: "dsh-roost 扩展 API"
   - **绝不返回**目标（goal）、结果（result）、补充指令、子会话工作目录 / 路径、
     正文、完整 chatId 或用户 openid、群号。需要详情请在聊天里用 `roost_task status`（限本人本会话）。
   - 委派运行时未启用 / 不可用时返回 `{ ok:true, active:0, rows:[] }`，不报错、不建目录。
+
+## 12. 扩展事件钩子（inprocess，非 HTTP）
+
+`runtime: "inprocess"` 的扩展可以在 `createActions({ config, secrets, env, log, id, hooks })`
+的参数里拿到 `hooks`，注册**同步**事件钩子参与宿主判定。它不是 HTTP 端点、不经过 `/v1`；
+**MCP/stdio、worker、脚本形态不注入** `hooks`（拿不到同步回调）。旧宿主不会传 `hooks`，
+扩展写法必须守卫：`hooks?.on?.('group/decide', …)`。
+
+- **白名单**（当前仅）：`group/decide`。未知名字返回
+  `{ ok:false, reason }`，非函数被拒；错误不抛异常。
+- **注册**：`hooks.on(name, fn)` 返回 `{ ok, id, token, off }`。同一扩展（同 id）重复注册
+  同名钩子 = **替换**，不叠加执行；`off()` 只撤本次那一次注册（按 token），不会误删同 id 的
+  较新注册。停用 / 卸载 / 重载 / 动作表重建时，宿主自动反注册该扩展名下全部钩子
+  （另有 `unregisterOwner` 兜底），扩展不用手动清理，但可以主动 `off()`。
+- **回调**：`fn(decision, info)` **同步**执行（**不要写 `async`**）：`decision = { reply, mode, reason, ... }`，
+  `info = { chatId, kind, tier, chance, policy, scene, evt?, now? }`。返回对象会合并进判定：
+  `{ reply: false }` 否决本轮回复；`reply` 不为 `false` 归一为 `true`；返回 `undefined` 不改判定。
+  多个钩子按注册顺序依次执行，后一个能看到前一个的改写。
+- **fail-open**：钩子抛错只回滚本次并记日志；返回 Promise 不等待、保持原判定并记日志；
+  单个钩子执行超过 **300ms** 则丢弃本次改写并记日志。不要在钩子里做 I/O
+  或发消息（只做纯判断 / 改写）。
+- 扩展钩子是判定链的最后一道改写 / 否决，**不负责真正发消息**；详细教程见
+  `写一个扩展.md` §3.7（随包投放时同目录可读）。
