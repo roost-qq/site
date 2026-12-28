@@ -291,7 +291,7 @@ SSE 用 `Map<res, botId>` 记录每个连接在看哪个机器人，各自推各
 | `delivery.js` | 投递账本：发出消息的终态追踪与幂等键 |
 | `deps-mirror.js` | 外接依赖的备选下载源（市场仓 `deps/` 目录） |
 | `doctor.js` | 体检：凭证 / 连接 / intents / 目录权限 / 面板暴露面，每项给一句人话和该去哪儿改 |
-| `endpoints.js` | 官方接口全表：**96 个官方 HTTP 接口清单**（唯一事实来源，测试校验覆盖率） |
+| `endpoints.js` | 官方接口全表：**官方 HTTP 接口清单**（唯一事实来源，测试校验覆盖率） |
 | `events.js` | 官方事件全表：47 个事件的 intents 位、归属场景、中文名。未知事件也能登记 |
 | `ext-deps.js` | 外接依赖（`ws` / `silk-wasm` 等）按需安装，OneBot 与宿主协议共用 |
 | `fsutil.js` | 小工具：JSON 安全原子写（`.tmp` + rename）等 |
